@@ -483,6 +483,9 @@ export function Grade() {
           <button className={secondary} onClick={() => setDialog('exception')}>
             <Icon name="flask" size={16} /> Simular exceção
           </button>
+          <Link href="/relatorio" className={secondary}>
+            <Icon name="copy" size={16} /> Baixar relatório (PDF)
+          </Link>
           {exception && (
             <button className={secondary} onClick={() => setException(undefined)}>
               <Icon name="close" size={16} /> Limpar teste

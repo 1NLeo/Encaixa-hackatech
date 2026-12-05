@@ -314,6 +314,9 @@ export function Publication() {
                 <Link href="/minha-jornada" className={secondary}>
                   Ver Minha Jornada <Icon name="arrow" size={16} />
                 </Link>
+                <Link href="/relatorio" className={secondary}>
+                  <Icon name="copy" size={16} /> Baixar relatório (PDF)
+                </Link>
                 {link ? (
                   <a
                     className={secondary}

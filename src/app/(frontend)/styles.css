@@ -111,3 +111,27 @@
 .figma-bypass-link:focus {
   transform: translateY(0);
 }
+
+/* Relatório geral: só ele sai na impressão (Salvar como PDF), em A4. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 12mm 16mm;
+    @bottom-right {
+      content: 'Página ' counter(page) ' de ' counter(pages);
+      font-size: 9px;
+      color: #475467;
+    }
+  }
+  body:has(#relatorio-impressao) > *:not(#relatorio-impressao) {
+    display: none !important;
+  }
+  #relatorio-impressao {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #relatorio-impressao tr,
+  #relatorio-impressao .break-inside-avoid {
+    break-inside: avoid;
+  }
+}
