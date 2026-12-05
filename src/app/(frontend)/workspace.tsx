@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -39,12 +40,14 @@ import {
   type IconName,
 } from './ui'
 import { PresentationBar } from './presentation'
+import { getServidorWhatsapp, setServidorWhatsapp, statusWhatsapp } from '@/lib/whatsapp'
 
 const tabs: { label: string; href: string; icon: IconName }[] = [
   { label: 'Grade de Jornada', href: '/', icon: 'calendar' },
   { label: 'Publicação da Grade', href: '/publicacao', icon: 'send' },
   { label: 'Equipe', href: '/equipe', icon: 'users' },
   { label: 'Minha Jornada', href: '/minha-jornada', icon: 'user' },
+  { label: 'Conectar WhatsApp', href: '/whatsapp', icon: 'whatsapp' },
 ]
 type Context = {
   state: Workspace | null
@@ -62,6 +65,9 @@ type Context = {
   ready: boolean
   error: string
   reload: () => void
+  whatsapp: Awaited<ReturnType<typeof statusWhatsapp>>
+  atualizarWhatsapp: () => void
+  servidorWhatsapp: string
 }
 const WorkspaceContext = createContext<Context | null>(null)
 export const useWorkspace = () => useContext(WorkspaceContext)!
@@ -95,6 +101,63 @@ export function WorkspaceShell({
   const [presentation, setPresentation] = useState(false)
   const [profile, setProfile] = useState(false)
   const initialized = useRef(false)
+  const [whatsapp, setWhatsapp] = useState<Awaited<ReturnType<typeof statusWhatsapp>>>({
+    status: 'iniciando',
+  })
+  const [servidorWhatsapp, setServidorAtual] = useState('')
+  const [urlServidor, setUrlServidor] = useState('')
+  const consultaWhatsapp = useRef(0)
+  const atualizarWhatsapp = useCallback(() => {
+    const consulta = ++consultaWhatsapp.current
+    void statusWhatsapp().then((dados) => {
+      if (consultaWhatsapp.current === consulta) setWhatsapp(dados)
+    })
+  }, [])
+  useEffect(() => {
+    const url = getServidorWhatsapp()
+    setServidorAtual(url)
+    setUrlServidor(url)
+    atualizarWhatsapp()
+    const timer = window.setInterval(atualizarWhatsapp, 5000)
+    return () => {
+      consultaWhatsapp.current += 1
+      window.clearInterval(timer)
+    }
+  }, [atualizarWhatsapp])
+
+  function salvarServidor(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    try {
+      const url = setServidorWhatsapp(urlServidor)
+      setServidorAtual(url)
+      setUrlServidor(url)
+      setWhatsapp({ status: 'iniciando' })
+      atualizarWhatsapp()
+    } catch {
+      notify('Não foi possível salvar. Informe uma URL HTTP ou HTTPS válida.')
+    }
+  }
+
+  const indicador = {
+    conectado: { texto: 'WhatsApp conectado', cor: 'bg-[#185744] text-white', icone: 'check' },
+    aguardando_qr: {
+      texto: 'Aguardando QR code',
+      cor: 'bg-[#FFC93C] text-[#1E2A4A]',
+      icone: 'clock',
+    },
+    iniciando: {
+      texto: 'Consultando WhatsApp',
+      cor: 'bg-[#FFC93C] text-[#1E2A4A]',
+      icone: 'clock',
+    },
+    desconectado: {
+      texto: 'WhatsApp desconectado',
+      cor: 'bg-[#FFC93C] text-[#1E2A4A]',
+      icone: 'clock',
+    },
+    fora_do_ar: { texto: 'Servidor fora do ar', cor: 'bg-[#B42318] text-white', icone: 'warning' },
+  } as const
+  const conexao = indicador[whatsapp.status]
   const current = tabs.find((tab) => tab.href === pathname) ?? tabs[0]
   function load() {
     setLoadError('')
@@ -210,6 +273,9 @@ export function WorkspaceShell({
         ready,
         error,
         reload: load,
+        whatsapp,
+        atualizarWhatsapp,
+        servidorWhatsapp,
       }}
     >
       <div
@@ -297,6 +363,27 @@ export function WorkspaceShell({
                 <p className="mt-1 text-[11px] leading-relaxed text-[#c0cfe0]">
                   Explore com dados fictícios.
                 </p>
+                <form onSubmit={salvarServidor} className="my-3 space-y-2">
+                  <Field label="Servidor do WhatsApp">
+                    <Input
+                      className="min-h-11! text-ink"
+                      value={urlServidor}
+                      type="url"
+                      placeholder="http://localhost:3001"
+                      onChange={(e) => setUrlServidor(e.target.value)}
+                    />
+                  </Field>
+                  <button type="submit" className={`${primary} min-h-11!`}>
+                    Salvar servidor
+                  </button>
+                </form>
+                <Link
+                  href="/whatsapp"
+                  aria-live="polite"
+                  className={`flex min-h-11 items-center gap-2 rounded-lg px-2 text-xs font-extrabold ${conexao.cor}`}
+                >
+                  <Icon name={conexao.icone} size={16} /> {conexao.texto}
+                </Link>
                 <div role="group" aria-label="Tamanho do texto" className="mt-3">
                   <p className="mb-1 text-[11px] font-bold">Tamanho do texto</p>
                   <div className="flex gap-1">
@@ -663,15 +750,13 @@ function Settings({ unit, close }: { unit: Workspace; close: () => void }) {
             </span>
             <div className="min-w-0 flex-1">
               <h3 className="text-base font-extrabold">WhatsApp da empresa</h3>
-              <p className="text-sm text-muted">Número da empresa: (61) 3000-0000</p>
+              <Link href="/whatsapp" onClick={close} className={secondary}>
+                Conectar WhatsApp
+              </Link>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6f5ef] px-2.5 py-1 text-xs font-extrabold text-[#185744]">
-              <Icon name="check" size={14} /> Conectado · demonstração
-            </span>
           </div>
           <p className="mt-4 text-sm leading-relaxed text-muted">
-            No produto, o envio usa a API oficial do WhatsApp Business com modelos de mensagem
-            aprovados. Nesta demonstração, o envio abre o WhatsApp do celular com a mensagem pronta.
+            Conecte o servidor do notebook para enviar avisos e relatórios pela demonstração.
           </p>
           <h4 className="mt-5 text-sm font-extrabold">Modelos de mensagem</h4>
           <ul className="mt-2 divide-y divide-line rounded-lg border border-line">

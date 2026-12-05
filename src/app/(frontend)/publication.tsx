@@ -2,8 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRef, useState } from 'react'
-import { sendPublishedWhatsAppDemo } from './actions'
+import { useEffect, useRef, useState } from 'react'
 import {
   changesBetween,
   latest,
@@ -22,6 +21,9 @@ import {
 } from '@/lib/jornada'
 import {
   encaixaSlogan,
+  enviarWhatsapp,
+  getDestinoWhatsapp,
+  relatorioSemanal,
   phoneDigits,
   phoneExample,
   phoneMask,
@@ -41,11 +43,14 @@ import {
   Title,
   inputClass,
   panel,
-  primary,
-  secondary,
+  primary as primaryButton,
+  secondary as secondaryButton,
   tag,
 } from './ui'
 import { Modal, SaveForm, WeekPicker, useWorkspace } from './workspace'
+
+const primary = `${primaryButton} min-h-11!`
+const secondary = `${secondaryButton} min-h-11!`
 
 const openReview = (r: Review) => ['pending', 'sent', 'reviewing'].includes(r.status)
 export const reviewStatus = (r: Review) =>
@@ -57,7 +62,7 @@ export const reviewStatus = (r: Review) =>
         ? 'Em análise'
         : 'Respondido'
 
-export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: boolean }) {
+export function Publication() {
   const {
     state,
     week,
@@ -68,6 +73,7 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
     busy,
     mutate,
     notify,
+    whatsapp,
   } = useWorkspace()
   const mode = publicationChoice ?? (scenario === 'base' ? 'reorganized' : scenario)
   const [modal, setModal] = useState<'publish' | 'history' | 'copy' | null>(null)
@@ -80,7 +86,17 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
   const [phoneTouched, setPhoneTouched] = useState(false)
   const phoneInput = useRef<HTMLInputElement>(null)
   const [copy, setCopy] = useState('')
-  const [sendingDemo, setSendingDemo] = useState(false)
+  const [reportPhone, setReportPhone] = useState('')
+  const [sending, setSending] = useState<'notice' | 'report' | null>(null)
+  const inFlight = useRef(false)
+  const [noticeResult, setNoticeResult] = useState<{ key: string; text: string }>()
+  const [reportResult, setReportResult] = useState<{ key: string; text: string }>()
+  const [copyText, setCopyText] = useState('')
+  useEffect(() => {
+    const destino = getDestinoWhatsapp()
+    setPhone(destino)
+    setReportPhone(destino)
+  }, [])
   const calc = state ? metrics(state, week, mode) : null
   const pub = state ? latest(state, week) : undefined
   const compare = pub?.rows ?? []
@@ -119,19 +135,71 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
     phoneInput.current?.focus()
   }
 
-  async function sendDemo() {
-    if (!done || !pub || !selected || sendingDemo) return
+  const conectado = whatsapp.status === 'conectado'
+  const resultKey = `${week}:${pub?.version}`
+  const relatorio =
+    done && pub && state
+      ? (() => {
+          const publicado = metrics(state, week, pub.scenario)
+          const atendidas = publicado.cov.filter((faixa) => faixa.minimum === 0).length
+          return relatorioSemanal({
+            unidade: state.name,
+            semana: week,
+            cenario: scenarioLabels[pub.scenario],
+            custo: publicado.totalCost,
+            base: metrics(state, week, 'base').totalCost,
+            contratar: metrics(state, week, 'hire').totalCost,
+            cobertura: publicado.cov.length
+              ? `${atendidas}/${publicado.cov.length} faixas com o mínimo atendido`
+              : 'sem faixas cadastradas',
+            nomes: changes.map((p) => p.name),
+          })
+        })()
+      : ''
+  const reportLink = whatsappLink(reportPhone, relatorio)
 
-    setSendingDemo(true)
+  async function send(tipo: 'notice' | 'report') {
+    const numero = tipo === 'notice' ? phone : reportPhone
+    if (!state || !done || !pub || !conectado || !validPhone(numero) || inFlight.current) return
+    const mensagens =
+      tipo === 'notice'
+        ? changes.map((p) => ({ nome: p.name, texto: workerNotice(p, week, state.name) }))
+        : [{ nome: 'Relatório', texto: relatorio }]
+    if (!mensagens.length) return
+    const setResultado = tipo === 'notice' ? setNoticeResult : setReportResult
+    inFlight.current = true
+    setSending(tipo)
+    setResultado(undefined)
     try {
-      const result = await sendPublishedWhatsAppDemo(week, pub.version, selected.key)
-      notify(result.ok ? 'A API do WhatsApp aceitou o aviso de teste.' : result.error)
-    } catch {
-      notify('Não foi possível confirmar o envio. Confira o WhatsApp antes de tentar de novo.')
+      const { ok, enviados, erros, motivo } = await enviarWhatsapp(numero, mensagens)
+      const sucesso = enviados.length
+        ? tipo === 'notice'
+          ? `Aviso enviado: ${enviados.map((nome) => nome + ' ✓').join(', ')}`
+          : 'Relatório enviado ✓'
+        : ''
+      const falhas = erros.map(({ nome, motivo }) => `${nome}: ${motivo}`)
+      const texto =
+        [sucesso, motivo, ...falhas].filter(Boolean).join(' · ') ||
+        (ok ? 'Nenhum envio foi confirmado.' : 'Não foi possível enviar pelo WhatsApp.')
+      setResultado({ key: resultKey, text: texto })
+      notify(texto)
     } finally {
-      setSendingDemo(false)
+      inFlight.current = false
+      setSending(null)
     }
   }
+
+  async function copiar(texto: string) {
+    try {
+      await navigator.clipboard.writeText(texto)
+      notify('Mensagem copiada.')
+      setCopy('Mensagem copiada.')
+    } catch {
+      setCopyText(texto)
+      setModal('copy')
+    }
+  }
+
   const upcoming = (pub?.version ?? 0) + 1
   return (
     <>
@@ -167,27 +235,12 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
               })}
             </p>
             <h2 className="mt-1 text-xl leading-tight font-extrabold">{encaixaSlogan}</h2>
-            <p className="mt-1 text-xs text-muted">
-              A grade já está em Minha Jornada.{' '}
-              {whatsappDemoEnabled
-                ? 'O envio de teste usa o celular cadastrado na Meta.'
-                : 'O envio do aviso é confirmado no WhatsApp.'}
-            </p>
+            <p className="mt-1 text-xs text-muted">A grade já está em Minha Jornada.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/minha-jornada" className={secondary}>
               Ver Minha Jornada <Icon name="arrow" size={16} />
             </Link>
-            {whatsappDemoEnabled && (
-              <button
-                type="button"
-                className={primary}
-                disabled={!message || sendingDemo}
-                onClick={sendDemo}
-              >
-                <Icon name="whatsapp" size={18} /> {sendingDemo ? 'Enviando…' : 'Enviar aviso de teste'}
-              </button>
-            )}
             {link ? (
               <a
                 className={primary}
@@ -209,6 +262,46 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
               >
                 <Icon name="whatsapp" size={18} /> Abrir WhatsApp
               </button>
+            )}
+          </div>
+          <div className="w-full space-y-2 border-t border-[#b5e1d4] pt-3">
+            <h3 className="text-sm font-extrabold">Enviar relatório por WhatsApp</h3>
+            <Field label="Número que recebe o relatório (com DDD)">
+              <Input
+                className="min-h-11!"
+                type="tel"
+                value={phoneMask(reportPhone)}
+                placeholder={phoneExample}
+                onChange={(e) => setReportPhone(phoneDigits(e.target.value))}
+              />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={primary}
+                disabled={!conectado || !reportLink || !!sending}
+                onClick={() => send('report')}
+              >
+                {sending === 'report' ? 'Enviando…' : 'Enviar relatório'}
+              </button>
+              {reportLink && (
+                <a
+                  className={secondary}
+                  href={reportLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Abrir WhatsApp
+                </a>
+              )}
+              <button type="button" className={secondary} onClick={() => copiar(relatorio)}>
+                Copiar mensagem
+              </button>
+            </div>
+            {reportResult?.key === resultKey && (
+              <p role="status" className="text-sm font-bold">
+                {reportResult.text}
+              </p>
             )}
           </div>
         </section>
@@ -263,7 +356,8 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
           className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
         >
           <p className="flex items-center gap-2 font-extrabold">
-            <Icon name="warning" size={16} /> Há faixas abaixo da cobertura mínima. Você pode publicar a escala.
+            <Icon name="warning" size={16} /> Há faixas abaixo da cobertura mínima. Você pode
+            publicar a escala.
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             {coverageGaps.map((entry, index) => (
@@ -322,6 +416,7 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
           </div>
           <Field label="Número de WhatsApp para o aviso (com DDD)">
             <Input
+              className="min-h-11!"
               ref={phoneInput}
               type="tel"
               inputMode="tel"
@@ -342,9 +437,22 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
           >
             {needsPhoneFix
               ? 'Digite 11 dígitos: 2 do DDD e 9 do celular, começando com 9.'
-              : 'Use o número do jurado para testar um aviso por vez. O número não é salvo.'}
+              : 'Na demonstração, todos os avisos vão para este número (por exemplo, o do jurado). O número não é salvo.'}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
+            {done && pub && valid && conectado && changes.length > 0 && (
+              <button
+                type="button"
+                className={primary}
+                disabled={!!sending}
+                onClick={() => send('notice')}
+              >
+                <Icon name="whatsapp" size={18} />
+                {sending === 'notice'
+                  ? 'Enviando…'
+                  : `Enviar aviso para ${changes.length} ${changes.length === 1 ? 'pessoa' : 'pessoas'}`}
+              </button>
+            )}
             {!done && (
               <button
                 type="button"
@@ -360,18 +468,16 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
               type="button"
               className={secondary}
               disabled={!message}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(message)
-                  setCopy('Mensagem copiada.')
-                } catch {
-                  setModal('copy')
-                }
-              }}
+              onClick={() => copiar(message)}
             >
               <Icon name="copy" size={16} /> Copiar mensagem
             </button>
           </div>
+          {noticeResult?.key === resultKey && (
+            <p role="status" className="mt-2 text-sm font-bold">
+              {noticeResult.text}
+            </p>
+          )}
           {copy && (
             <p className="mt-2 text-xs font-bold text-teal" role="status">
               {copy}
@@ -480,9 +586,7 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
                 ? '1 pessoa será avisada.'
                 : `${changes.length} pessoas serão avisadas.`}
             </p>
-            <p className="text-sm text-muted">
-              Confira a prévia. O envio será confirmado por você no WhatsApp.
-            </p>
+            <p className="text-sm text-muted">Confira a prévia antes de enviar os avisos.</p>
           </SaveForm>
         </Modal>
       )}
@@ -512,7 +616,7 @@ export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: bool
       {modal === 'copy' && (
         <Modal title="Copiar mensagem" close={() => setModal(null)}>
           <Field label="Selecione e copie a mensagem">
-            <textarea className={inputClass} readOnly value={message} rows={8} />
+            <textarea className={inputClass} readOnly value={copyText} rows={8} />
           </Field>
         </Modal>
       )}
