@@ -1,6 +1,6 @@
 'use server'
 
-import { metrics, scenarios, validWeek, type Exception, type Workspace } from '@/lib/jornada'
+import { longDays, metrics, scenarios, validWeek, type Exception, type Workspace } from '@/lib/jornada'
 import { contextoSemana } from '@/lib/ia/contexto'
 import { gerarComGroq, gerarJsonComGroq, numerosConferem } from '@/lib/ia/groq'
 import {
@@ -139,57 +139,105 @@ const semAcento = (s: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
 
-/** Sem IA: entende frases simples como "A Joana vai faltar no sábado". */
+const temNome = (texto: string, nome: string) =>
+  ` ${texto.replace(/[^a-z]+/g, ' ')} `.includes(` ${semAcento(nome.split(' ')[0])} `)
+
+const nomesDias = ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'domingo']
+const palavrasComuns = new Set(
+  'a o as os e de da do na no em vai vao nao falta faltar pico feriado movimento sexta sabado domingo segunda terca quarta quinta noite almoco jantar hoje amanha semana dia lotar lotado evento'.split(
+    ' ',
+  ),
+)
+const diaAberto = (unit: Workspace, day: number) => !(unit.demo && day === 0)
+
+/** Sem IA: entende frases simples como "Rafa falta sábado" ou "quinta é feriado". */
 function interpretarSimples(unit: Workspace, texto: string): Exception | null {
   const t = semAcento(texto)
-  const dias = ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'domingo']
-  const day = dias.findIndex((d) => t.includes(d))
+  const day = nomesDias.findIndex((d) => t.includes(d))
   if (day < 0) return null
   if (/feriado|fechad|nao abre|sem movimento/.test(t)) return { type: 'holiday', day }
-  if (/pico|movimento|evento|lotad|cheio|reserva/.test(t)) return { type: 'peak', day, extra: 1 }
-  const pessoa = unit.people.find((p) => t.includes(semAcento(p.name.split(' ')[0])))
-  if (pessoa && /falt|ausen|folga|nao vem|nao vai|atestado|doente|viag/.test(t))
-    return { type: 'absence', day, person: pessoa.key }
+  if (/pico|movimento|evento|lot|cheio|reserva|enche/.test(t)) return { type: 'peak', day, extra: 1 }
+  const pessoa = unit.people.find((p) => temNome(t, p.name))
+  if (pessoa) return { type: 'absence', day, person: pessoa.key }
   return null
 }
 
 export type Interpretacao =
   | { ok: true; exception: Exception; explicacao: string; fonte: 'ia' | 'fixo' }
-  | { ok: false; motivo: string }
+  | { ok: false; motivo: string; opcoes?: string[] }
 
 /** A IA só interpreta o texto livre numa exceção que o gêmeo digital já sabe aplicar. */
 export async function interpretarExcecao(week: string, texto: string): Promise<Interpretacao> {
   const workspace = await getWorkspace()
   const pedido = String(texto ?? '').slice(0, 240).trim()
   if (!workspace.ok || !validWeek(week) || !pedido)
-    return { ok: false, motivo: 'Escreva o que vai acontecer, por exemplo: "A Joana vai faltar no sábado".' }
+    return { ok: false, motivo: 'Escreva o que vai acontecer, por exemplo: "Rafa falta no sábado".' }
   const unit = workspace.state
+  const nomes = unit.people.map((p) => p.name)
+  const t = semAcento(pedido)
+
+  // Checagens que dão um motivo claro antes de qualquer IA.
+  const diaCitado = nomesDias.findIndex((d) => t.includes(d))
+  if (diaCitado >= 0 && !diaAberto(unit, diaCitado) && !/feriado/.test(t))
+    return {
+      ok: false,
+      motivo: `A ${longDays[diaCitado].toLowerCase()} está fechada nesta unidade. Escolha um dia com expediente.`,
+    }
+  const conhecido = unit.people.some((p) => temNome(t, p.name))
+  const candidato = pedido
+    .split(/[^A-Za-zÀ-ÿ]+/)
+    .find((w) => /^[A-ZÀ-Ý][a-zà-ÿ]{2,}$/.test(w) && !palavrasComuns.has(semAcento(w)))
+  if (!conhecido && candidato && /falt|ausen|nao vem|nao vai|folga|atestado|doente|viag/.test(t))
+    return {
+      ok: false,
+      motivo: `Não achei "${candidato}" na equipe desta unidade. Pessoas cadastradas: ${nomes.join(', ')}.`,
+      opcoes: nomes.slice(0, 12),
+    }
+
   const pessoas = unit.people.map((p) => `${p.key}: ${p.name} (${p.role})`).join('\n')
   const saida = await gerarJsonComGroq(promptExcecao, `PESSOAS (chave: nome):\n${pessoas}\n\nPEDIDO: ${pedido}`)
   let exception: Exception | undefined
   let fonte: 'ia' | 'fixo' = 'ia'
+  let rejeicao = ''
   if (saida) {
     const j = saida.json
     const tipo = { ausencia: 'absence', pico: 'peak', feriado: 'holiday' }[String(j.tipo)] as
       | Exception['type']
       | undefined
-    if (tipo)
+    if (!tipo) rejeicao = 'O Cacá não entendeu o tipo de situação.'
+    else {
       exception = limparExcecao(unit, {
         type: tipo,
         day: Number(j.dia),
         person: String(j.pessoa ?? ''),
         extra: Number(j.delta) || 1,
       })
+      if (!exception)
+        rejeicao =
+          tipo === 'absence'
+            ? `O Cacá não identificou a pessoa. Pessoas cadastradas: ${nomes.join(', ')}.`
+            : 'O Cacá não identificou o dia.'
+      else if (exception.type !== 'holiday' && !diaAberto(unit, exception.day)) {
+        rejeicao = `A ${longDays[exception.day].toLowerCase()} está fechada nesta unidade.`
+        exception = undefined
+      }
+    }
+    console.info(`Encaixa IA: interpretação de exceção com ${saida.modelo}: ${exception ? 'aceita' : 'rejeitada'}.`)
   }
   if (!exception) {
-    exception = interpretarSimples(unit, pedido) ?? undefined
-    fonte = 'fixo'
+    const simples = interpretarSimples(unit, pedido)
+    if (simples && (simples.type === 'holiday' || diaAberto(unit, simples.day))) {
+      exception = simples
+      fonte = 'fixo'
+    }
   }
   if (!exception)
     return {
       ok: false,
       motivo:
-        'Não entendi com segurança. Tente com a pessoa e o dia, por exemplo: "A Joana vai faltar no sábado" ou "Feriado na quinta".',
+        rejeicao ||
+        `Não entendi com segurança. Diga a pessoa e o dia, por exemplo: "${nomes[0] ?? 'Rafa'} falta no sábado" ou "quinta é feriado".`,
+      opcoes: rejeicao.includes('Pessoas cadastradas') ? nomes.slice(0, 12) : undefined,
     }
   return { ok: true, exception, explicacao: `Entendi: ${descreverExcecao(unit, exception)}.`, fonte }
 }

@@ -757,13 +757,26 @@ function ShiftEditor({ person, unit, close }: { person: Row; unit: Workspace; cl
   )
 }
 
-const sugestoesExcecao = [
-  'A Bia vai faltar no sábado',
-  'Pico de movimento na sexta',
-  'Feriado na quinta',
-]
+const comDia = (d: number) => `${d >= 5 ? 'no' : 'na'} ${longDays[d].toLowerCase()}`
+/** Sugestões montadas com a equipe e os dias reais da unidade aberta. */
+function sugestoesExcecao(unit: Workspace, week: string) {
+  const abertos = [1, 2, 3, 4, 5, 6, 0].filter(
+    (d) => !(unit.demo && d === 0) && (unit.demands.some((x) => x.day === d) || !unit.demands.length),
+  )
+  const lacuna = metrics(unit, week, 'base').cov.find((c) => c.minimum > 0)?.day
+  const diaFalta = lacuna ?? (abertos.includes(5) ? 5 : (abertos[0] ?? 5))
+  const pessoa = unit.people.find((p) => p.base[diaFalta]) ?? unit.people[0]
+  const pico = abertos.includes(4) ? 4 : (abertos[0] ?? 4)
+  const feriado = abertos.find((d) => d !== pico && d !== diaFalta) ?? pico
+  return [
+    pessoa ? `${pessoa.name.split(' ')[0]} vai faltar ${comDia(diaFalta)}` : '',
+    `Pico de movimento ${comDia(pico)}`,
+    `Feriado ${comDia(feriado)}`,
+  ].filter(Boolean)
+}
 function ExcecaoIA({ close, aplicar }: { close: () => void; aplicar: (e: Exception) => void }) {
-  const { week } = useWorkspace()
+  const { week, state } = useWorkspace()
+  const sugestoes = state ? sugestoesExcecao(state, week) : []
   const [texto, setTexto] = useState('')
   const [pensando, setPensando] = useState(false)
   const [resposta, setResposta] = useState<Awaited<ReturnType<typeof interpretarExcecao>> | null>(null)
@@ -806,7 +819,7 @@ function ExcecaoIA({ close, aplicar }: { close: () => void; aplicar: (e: Excepti
           />
         </Field>
         <div className="flex flex-wrap gap-2" aria-label="Sugestões">
-          {sugestoesExcecao.map((s) => (
+          {sugestoes.map((s) => (
             <button
               key={s}
               type="button"
@@ -825,9 +838,34 @@ function ExcecaoIA({ close, aplicar }: { close: () => void; aplicar: (e: Excepti
       </form>
       <div aria-live="polite" className="mt-3">
         {resposta && !resposta.ok && (
-          <p className="rounded-xl bg-[#FFC93C] px-3 py-2 text-sm font-bold text-[#1E2A4A]">
-            {resposta.motivo}
-          </p>
+          <div className="rounded-xl bg-[#FFC93C] px-3 py-2 text-sm font-bold text-[#1E2A4A]">
+            <p>{resposta.motivo}</p>
+            {resposta.opcoes?.length ? (
+              <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Escolher pessoa">
+                {resposta.opcoes.map((nome) => {
+                  const dia = longDays.findIndex((d) =>
+                    texto
+                      .normalize('NFD')
+                      .replace(/[̀-ͯ]/g, '')
+                      .toLowerCase()
+                      .includes(d.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()),
+                  )
+                  return (
+                    <button
+                      key={nome}
+                      type="button"
+                      className="min-h-9 rounded-full bg-white px-3 text-xs font-bold text-[#1E2A4A]"
+                      onClick={() =>
+                        void interpretar(`${nome.split(' ')[0]} vai faltar ${comDia(dia >= 0 ? dia : 5)}`)
+                      }
+                    >
+                      {nome}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+          </div>
         )}
         {resposta?.ok && (
           <div className="rounded-2xl border border-[#137A73] p-4">

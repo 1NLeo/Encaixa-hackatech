@@ -536,7 +536,24 @@ export function WorkspaceShell({
                 </button>
               </>
             ) : (
-              <div key={resetKey}>{children}</div>
+              <div key={resetKey}>
+                {state && !state.demo && (
+                  <div
+                    role="status"
+                    className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-[#FFC93C] bg-[#fff8e1] px-4 py-3 text-sm text-[#1E2A4A]"
+                  >
+                    <Icon name="info" size={18} className="shrink-0" />
+                    <p className="min-w-0 flex-1 font-bold">
+                      Você está no seu rascunho, com dados antigos. Carregar a demonstração do pitch
+                      (Restaurante Vizinhança, 10 pessoas)?
+                    </p>
+                    <button type="button" className={`${primary} min-h-11!`} onClick={resetDemo}>
+                      <Icon name="reset" size={16} /> Carregar demonstração
+                    </button>
+                  </div>
+                )}
+                {children}
+              </div>
             )}
           </main>
         </div>

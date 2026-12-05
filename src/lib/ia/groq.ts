@@ -26,6 +26,7 @@ async function chamarJson(modelo: string, sistema: string, usuario: string): Pro
     console.error(`Encaixa IA: a Groq respondeu ${resposta.status} para ${modelo}.`)
     return null
   }
+  console.info(`Encaixa IA: Groq ${resposta.status} com ${modelo}.`)
   const dados = (await resposta.json()) as { choices?: { message?: { content?: string } }[] }
   const conteudo = dados.choices?.[0]?.message?.content
   if (!conteudo) return null
