@@ -9,10 +9,12 @@ import {
   scenarios,
   shiftTime,
   shortWeek,
+  type Exception,
   type Scenario,
   type Workspace,
 } from '../jornada'
 import { relatorioSemanal } from '../whatsapp'
+import { descreverExcecao } from './recomendacao'
 
 const nomesCenario: Record<Scenario, string> = {
   base: 'Referência (5x2 bruto)',
@@ -21,11 +23,13 @@ const nomesCenario: Record<Scenario, string> = {
 }
 
 /** Monta o contexto da semana a partir da simulação determinística (o gêmeo digital). */
-export function contextoSemana(unit: Workspace, week: string) {
-  const referencia = metrics(unit, week, 'base')
+export function contextoSemana(unit: Workspace, week: string, exception?: Exception) {
+  const referencia = metrics(unit, week, 'base', exception)
   const linhas: string[] = [`Unidade: ${unit.name}. Semana: ${shortWeek(week)}.`]
+  if (exception)
+    linhas.push(`Exceção simulada no gêmeo digital (teste, não altera o rascunho): ${descreverExcecao(unit, exception)}.`)
   for (const s of scenarios) {
-    const m = metrics(unit, week, s)
+    const m = metrics(unit, week, s, exception)
     const lacunas = m.cov
       .filter((c) => c.minimum > 0 || c.target > 0)
       .map(

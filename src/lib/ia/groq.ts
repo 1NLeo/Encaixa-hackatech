@@ -3,7 +3,7 @@ import 'server-only'
 const url = 'https://api.groq.com/openai/v1/chat/completions'
 type Saida = { relatorio: string; regras: string[] }
 
-async function chamar(modelo: string, sistema: string, usuario: string): Promise<Saida | null> {
+async function chamarJson(modelo: string, sistema: string, usuario: string): Promise<Record<string, unknown> | null> {
   const chave = process.env.GROQ_API_KEY?.trim()
   if (!chave) return null
   const resposta = await fetch(url, {
@@ -29,7 +29,13 @@ async function chamar(modelo: string, sistema: string, usuario: string): Promise
   const dados = (await resposta.json()) as { choices?: { message?: { content?: string } }[] }
   const conteudo = dados.choices?.[0]?.message?.content
   if (!conteudo) return null
-  const json = JSON.parse(conteudo) as Partial<Saida>
+  const json = JSON.parse(conteudo) as unknown
+  return json && typeof json === 'object' ? (json as Record<string, unknown>) : null
+}
+
+async function chamar(modelo: string, sistema: string, usuario: string): Promise<Saida | null> {
+  const json = (await chamarJson(modelo, sistema, usuario)) as Partial<Saida> | null
+  if (!json) return null
   if (typeof json.relatorio !== 'string' || !json.relatorio.trim()) return null
   return {
     relatorio: json.relatorio.trim(),
@@ -47,6 +53,23 @@ export async function gerarComGroq(sistema: string, usuario: string) {
     try {
       const saida = await chamar(modelo, sistema, usuario)
       if (saida) return { ...saida, modelo }
+    } catch {
+      console.error(`Encaixa IA: falha ou tempo esgotado com ${modelo}.`)
+    }
+  }
+  return null
+}
+
+/** Igual a gerarComGroq, mas devolve o JSON cru para quem valida o próprio formato. */
+export async function gerarJsonComGroq(sistema: string, usuario: string) {
+  const modelos = [
+    process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b',
+    process.env.GROQ_MODEL_FALLBACK?.trim() || 'openai/gpt-oss-20b',
+  ]
+  for (const modelo of modelos) {
+    try {
+      const json = await chamarJson(modelo, sistema, usuario)
+      if (json) return { json, modelo }
     } catch {
       console.error(`Encaixa IA: falha ou tempo esgotado com ${modelo}.`)
     }

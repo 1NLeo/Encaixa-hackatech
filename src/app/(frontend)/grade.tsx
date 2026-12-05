@@ -41,6 +41,8 @@ import {
 } from './ui'
 import { Modal, SaveForm, WeekPicker, useWorkspace } from './workspace'
 import { CacaCompare, CoverageDetail, WeekCoverage } from './caca'
+import { interpretarExcecao } from './ia-actions'
+import { descreverExcecao } from '@/lib/ia/recomendacao'
 
 const options: Record<Scenario, string> = {
   base: '5×2 bruto (com lacuna Sáb)',
@@ -90,8 +92,9 @@ function Stat({
 export function Grade() {
   const { state, week, scenario, setScenario, exception, setException, ready } = useWorkspace()
   const [dialog, setDialog] = useState<
-    'compare' | 'coverage' | 'exception' | 'cost' | null
+    'compare' | 'coverage' | 'exception' | 'excecaoIa' | 'cost' | null
   >(null)
+  const [autoIa, setAutoIa] = useState(false)
   const [detailDay, setDetailDay] = useState<number | undefined>()
   const [detailTurn, setDetailTurn] = useState<number | undefined>()
   const [personDetail, setPersonDetail] = useState<string | null>(null)
@@ -107,7 +110,10 @@ export function Grade() {
   const selectedPerson = calc?.rows.find((row) => row.key === personDetail)
   const gap = calc?.cov.find((c) => c.target > 0)
   const need = gap?.segments.find((s) => gap.goal > s.count)
-  const close = () => setDialog(null)
+  const close = () => {
+    setDialog(null)
+    setAutoIa(false)
+  }
   const coverageDialog = (day?: number, turn?: number) => {
     setDetailDay(day)
     setDetailTurn(turn)
@@ -471,6 +477,9 @@ export function Grade() {
       </section>
       {state && (
         <div className="mt-4 flex flex-wrap gap-2">
+          <button className={secondary} onClick={() => setDialog('excecaoIa')}>
+            <Icon name="spark" size={16} className="text-[#b47809]" /> Simular com o Cacá (IA)
+          </button>
           <button className={secondary} onClick={() => setDialog('exception')}>
             <Icon name="flask" size={16} /> Simular exceção
           </button>
@@ -483,13 +492,8 @@ export function Grade() {
       )}
       {exception && (
         <p className="mt-2 text-xs font-bold text-[#875c12]">
-          Teste ativo:{' '}
-          {exception.type === 'absence'
-            ? 'ausência'
-            : exception.type === 'peak'
-              ? 'pico de demanda'
-              : 'feriado sem demanda'}
-          , {longDays[exception.day]}. O rascunho permanece intacto.
+          Teste ativo no gêmeo digital: {state ? descreverExcecao(state, exception) : ''}. O
+          rascunho permanece intacto.
         </p>
       )}
       {selectedPerson && calc && (
@@ -507,7 +511,17 @@ export function Grade() {
       {editing && state && (
         <ShiftEditor person={editing} unit={state} close={() => setEditing(null)} />
       )}
-      {dialog === 'compare' && state && <CacaCompare unit={state} close={close} />}
+      {dialog === 'compare' && state && <CacaCompare unit={state} close={close} autoIa={autoIa} />}
+      {dialog === 'excecaoIa' && state && (
+        <ExcecaoIA
+          close={close}
+          aplicar={(e) => {
+            setException(e)
+            setAutoIa(true)
+            setDialog('compare')
+          }}
+        />
+      )}
       {dialog === 'coverage' && calc && state && (
         <CoverageDetail
           cov={calc.cov}
@@ -736,6 +750,100 @@ function ShiftEditor({ person, unit, close }: { person: Row; unit: Workspace; cl
           {unit.open}–{unit.close}.
         </p>
       </SaveForm>
+    </Modal>
+  )
+}
+
+const sugestoesExcecao = [
+  'A Joana vai faltar no sábado',
+  'Pico de movimento na sexta',
+  'Feriado na quinta',
+]
+function ExcecaoIA({ close, aplicar }: { close: () => void; aplicar: (e: Exception) => void }) {
+  const { week } = useWorkspace()
+  const [texto, setTexto] = useState('')
+  const [pensando, setPensando] = useState(false)
+  const [resposta, setResposta] = useState<Awaited<ReturnType<typeof interpretarExcecao>> | null>(null)
+  async function interpretar(pedido = texto) {
+    if (!pedido.trim() || pensando) return
+    setTexto(pedido)
+    setPensando(true)
+    setResposta(null)
+    try {
+      setResposta(await interpretarExcecao(week, pedido))
+    } catch {
+      setResposta({ ok: false, motivo: 'Não consegui falar com o Cacá agora. Use "Simular exceção".' })
+    } finally {
+      setPensando(false)
+    }
+  }
+  return (
+    <Modal
+      title="Simular com o Cacá (IA)"
+      subtitle="Descreva o que vai acontecer. O Cacá entende e aplica no gêmeo digital, sem mexer no rascunho nem na publicação."
+      close={close}
+    >
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void interpretar()
+        }}
+      >
+        <Field label="O que vai acontecer?">
+          <Input
+            className="min-h-11!"
+            value={texto}
+            maxLength={240}
+            placeholder="Ex.: A Joana vai faltar no sábado"
+            onChange={(e) => {
+              setTexto(e.target.value)
+              setResposta(null)
+            }}
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2" aria-label="Sugestões">
+          {sugestoesExcecao.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="min-h-9 rounded-full border border-line bg-white px-3 text-xs font-bold text-ink hover:bg-[#f0f7f7]"
+              onClick={() => void interpretar(s)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+        {!resposta?.ok && (
+          <button type="submit" className={primary} disabled={pensando || !texto.trim()}>
+            <Icon name="spark" size={16} /> {pensando ? 'Entendendo…' : 'Interpretar'}
+          </button>
+        )}
+      </form>
+      <div aria-live="polite" className="mt-3">
+        {resposta && !resposta.ok && (
+          <p className="rounded-xl bg-[#FFC93C] px-3 py-2 text-sm font-bold text-[#1E2A4A]">
+            {resposta.motivo}
+          </p>
+        )}
+        {resposta?.ok && (
+          <div className="rounded-2xl border border-[#137A73] p-4">
+            <p className="text-sm font-bold">{resposta.explicacao} Aplicar no gêmeo digital?</p>
+            <p className="mt-1 text-xs text-muted">
+              {resposta.fonte === 'ia' ? 'Interpretado pela IA.' : 'Interpretado pelo Encaixa.'} Os
+              cenários são recalculados pelo Encaixa.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className={primary} onClick={() => aplicar(resposta.exception)}>
+                <Icon name="check" size={16} /> Aplicar e comparar cenários
+              </button>
+              <button type="button" className={secondary} onClick={() => setResposta(null)}>
+                Reformular
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </Modal>
   )
 }

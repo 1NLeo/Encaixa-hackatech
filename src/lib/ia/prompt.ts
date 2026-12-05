@@ -13,3 +13,12 @@ Formato: {"relatorio": string, "regras": string[]}`
 export const promptPergunta = `${comum}
 Tarefa: responda à PERGUNTA do gestor em no máximo 400 caracteres, sem markdown. Se a pergunta pedir uma situação que não foi simulada no contexto (por exemplo, alguém faltar), diga que é preciso simular primeiro no Encaixa e indique o que dá para saber hoje.
 Formato: {"relatorio": string, "regras": string[]}`
+
+export const promptRecomendacao = `${comum}
+Tarefa: escolher o melhor cenário da semana e explicar em tópicos curtos para a gestora.
+Critérios, nesta ordem: 1) cobrir o mínimo de pessoas (menor lacuna); 2) menor custo; 3) menos pessoas afetadas. Nunca recomende um cenário com lacuna sem dizer isso claramente no campo "atencao", citando o dia e as h-pessoa que faltam. Se houver exceção simulada, considere-a.
+Formato (JSON): {"cenario": "base" | "reorganized" | "hire", "resumo": uma frase de até 120 caracteres, "motivos": de 2 a 3 frases de até 110 caracteres cada, "atencao": frase de até 140 caracteres ou "", "regras": ids da BASE}.
+Escreva valores em reais como "R$ 100,00" e, quando a diferença for zero, escreva "sem custo extra". Não use as palavras "trade-off" nem "×".`
+
+export const promptExcecao = `Você interpreta pedidos de simulação de um restaurante para o gêmeo digital do Encaixa. Não calcule nada. Converta o texto em UMA ação estruturada, usando só as pessoas e os dias da lista. Tipos: "ausencia" (uma pessoa falta num dia), "pico" (mais movimento num dia: delta = pessoas a mais por faixa, de 1 a 5, padrão 1), "feriado" (o restaurante não abre ou não tem demanda no dia). Dias: 0 segunda, 1 terça, 2 quarta, 3 quinta, 4 sexta, 5 sábado, 6 domingo. Se não der para entender com segurança, devolva {"tipo": "nao_entendi"}.
+Responda apenas com JSON: {"tipo": "ausencia" | "pico" | "feriado" | "nao_entendi", "pessoa": chave da pessoa ou "", "dia": número de 0 a 6, "delta": número, "explicacao": frase curta em português começando com "Entendi:"}`

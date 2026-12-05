@@ -20,8 +20,91 @@ import {
 } from '@/lib/jornada'
 import { Icon, SectionTitle, panel, primary, secondary, tag } from './ui'
 import { Modal, useWorkspace } from './workspace'
-import { useState } from 'react'
-import { perguntarCaca, type RespostaIA } from './ia-actions'
+import { useEffect, useState } from 'react'
+import { perguntarCaca, recomendarCaca, type RespostaIA } from './ia-actions'
+import {
+  coberturaPct,
+  nomesCenario,
+  recomendacaoFixa,
+  textoDiferenca,
+  tituloRegra,
+  type Recomendacao,
+} from '@/lib/ia/recomendacao'
+
+function RecomendacaoCaca({
+  rec,
+  unit,
+  week,
+  exception,
+  carregando,
+}: {
+  rec: Recomendacao
+  unit: Workspace
+  week: string
+  exception?: Parameters<typeof metrics>[3]
+  carregando: boolean
+}) {
+  const ref = metrics(unit, week, 'base', exception)
+  const m = metrics(unit, week, rec.cenario, exception)
+  const dif = m.totalCost !== null && ref.totalCost !== null ? m.totalCost - ref.totalCost : null
+  const antes = coberturaPct(ref)
+  const depois = coberturaPct(m)
+  return (
+    <section
+      aria-live="polite"
+      aria-busy={carregando}
+      className="rounded-2xl border border-[#e8eef2] bg-white p-4 shadow-[0_1px_2px_#1e2a4a0a] sm:p-5"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs font-bold tracking-wide text-muted uppercase">O Cacá recomenda</p>
+        <span className={`${tag} ${rec.fonte === 'ia' ? 'bg-[#fff4d4] text-ink' : 'bg-[#f2f4f7] text-[#475467]'}`}>
+          <Icon name="spark" size={12} />
+          {carregando ? 'Analisando…' : rec.fonte === 'ia' ? 'IA · baseado na simulação' : 'Cálculo do Encaixa'}
+        </span>
+      </div>
+      <h3 className="mt-1 text-xl font-extrabold tracking-[-0.01em] text-ink">{nomesCenario[rec.cenario]}</h3>
+      <p className="mt-1 text-sm text-ink">{rec.resumo}</p>
+      <ul className="mt-3 space-y-1.5">
+        {rec.motivos.map((motivo) => (
+          <li key={motivo} className="flex items-start gap-2 text-sm text-ink">
+            <Icon name="check" size={16} className="mt-0.5 shrink-0 text-teal" />
+            {motivo}
+          </li>
+        ))}
+      </ul>
+      <dl className="mt-4 grid grid-cols-3 gap-2">
+        {[
+          ['Custo', textoDiferenca(dif)],
+          ['Pessoas afetadas', String(m.affected)],
+          ['Cobertura', antes === null || depois === null ? 'sem meta' : antes === depois ? `${depois}%` : `${antes}% → ${depois}%`],
+        ].map(([rotulo, valor]) => (
+          <div key={rotulo} className="rounded-xl bg-[#f4f6f8] px-3 py-2">
+            <dt className="text-[11px] font-bold text-muted">{rotulo}</dt>
+            <dd className="caca-number text-base font-extrabold text-ink">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      {rec.atencao && (
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#FFC93C] px-3 py-2 text-sm font-bold text-[#1E2A4A]">
+          <Icon name="warning" size={16} className="mt-0.5 shrink-0" />
+          {rec.atencao}
+        </p>
+      )}
+      {rec.regras.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Regras usadas">
+          {rec.regras.map((r) => (
+            <li key={r}>
+              <span title={tituloRegra(r)} className={`${tag} cursor-help bg-[#e7f5f1] text-teal`}>
+                {r}
+                <span className="sr-only">: {tituloRegra(r)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 type Entry = ReturnType<typeof metrics>['cov'][number]
 const deficit = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} h-pessoa`
@@ -272,13 +355,37 @@ function rate(cov: Entry[], turn: number) {
 }
 const changeTime = (s: Shift | null) => (s ? plainTime(s.start) : 'folga')
 const titles = ['Referência', 'A · Reorganizar a equipe', 'B · Contratar 1 pessoa']
-export function CacaCompare({ unit, close }: { unit: Workspace; close: () => void }) {
+export function CacaCompare({
+  unit,
+  close,
+  autoIa = false,
+}: {
+  unit: Workspace
+  close: () => void
+  autoIa?: boolean
+}) {
   const { week, setScenario, setPublicationChoice, exception } = useWorkspace()
   const comparisons = scenarios.map((s) => metrics(unit, week, s, exception))
-  const [base, reorg, hire] = comparisons
-  const saving =
-    reorg.totalCost != null && hire.totalCost != null ? hire.totalCost - reorg.totalCost : null
-  const recommend = reorg.target === 0 && saving != null && saving > 0
+  const base = comparisons[0]
+  const [recIa, setRecIa] = useState<Recomendacao | null>(null)
+  const [recomendando, setRecomendando] = useState(false)
+  const rec = recIa ?? recomendacaoFixa(unit, week, exception)
+  async function recomendar() {
+    if (recomendando) return
+    setRecomendando(true)
+    try {
+      const r = await recomendarCaca(week, exception)
+      if (r) setRecIa(r)
+    } catch {
+      // segue com o cálculo do Encaixa
+    } finally {
+      setRecomendando(false)
+    }
+  }
+  useEffect(() => {
+    if (autoIa) void recomendar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoIa])
   const rafa = unit.people.find((p) => p.key === 'rafa')
   const [ia, setIa] = useState<RespostaIA | null>(null)
   const [pensando, setPensando] = useState(false)
@@ -317,7 +424,7 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                 aria-live="polite"
                 className="rounded-xl bg-white p-3 text-sm leading-relaxed font-bold text-ink shadow-[0_1px_3px_#1e2a4a14]"
               >
-                {pensando ? (
+                {pensando || recomendando ? (
                   'Estou analisando a simulação…'
                 ) : ia ? (
                   <>
@@ -336,14 +443,17 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                     )}
                   </>
                 ) : (
-                  'Testei dois caminhos para o sábado. Veja o que muda.'
+                  'Testei os cenários com os mesmos números. Minha recomendação está ao lado.'
                 )}
               </div>
               <button
                 type="button"
                 className={`${secondary} min-h-11 w-full`}
-                disabled={pensando}
-                onClick={() => perguntar('simulador')}
+                disabled={pensando || recomendando}
+                onClick={() => {
+                  setIa(null)
+                  void recomendar()
+                }}
               >
                 <Icon name="spark" size={15} className="text-[#b47809]" /> Perguntar ao Cacá (IA)
               </button>
@@ -398,6 +508,14 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
             </div>
           ) : null}
         </div>
+        <div className="min-w-0 space-y-4">
+        <RecomendacaoCaca
+          rec={rec}
+          unit={unit}
+          week={week}
+          exception={exception}
+          carregando={recomendando}
+        />
         <div className="grid items-stretch gap-3 md:grid-cols-3">
           {scenarios.map((s, i) => {
             const m = comparisons[i]
@@ -408,10 +526,10 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
             return (
               <article
                 key={s}
-                className={`flex min-w-0 flex-col rounded-2xl bg-white p-5 ${i === 1 && recommend ? 'ring-2 ring-[#FFC93C] shadow-[0_8px_24px_#d09a2b24]' : 'ring-1 ring-line'}`}
+                className={`flex min-w-0 flex-col rounded-2xl bg-white p-5 ${rec.cenario === s ? 'ring-2 ring-[#FFC93C] shadow-[0_8px_24px_#d09a2b24]' : 'ring-1 ring-line'}`}
               >
                 <div className="min-h-[64px]">
-                  {i === 1 && recommend && (
+                  {rec.cenario === s && (
                     <span className={`${tag} mb-1.5 bg-[#FFC93C] text-ink`}>
                       <Icon name="spark" size={12} /> Recomendado pelo Cacá
                     </span>
@@ -495,7 +613,9 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                 <div className="mt-3 mb-2 space-y-1.5 text-[11px] font-bold text-muted">
                   <p className="flex items-center gap-1.5">
                     <Icon name="heart" size={14} />
-                    {m.prefs} de {m.prefCount} preferências atendidas
+                    {m.prefCount
+                      ? `${m.prefs} de ${m.prefCount} preferências atendidas`
+                      : 'Sem preferências registradas'}
                   </p>
                   <p className="flex items-center gap-1.5">
                     <Icon name={valid ? 'check' : 'warning'} size={14} />
@@ -504,12 +624,6 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                       : 'Revise a carga horária ou as folgas'}
                   </p>
                 </div>
-                {i === 1 && recommend && (
-                  <p className="mb-2 rounded-lg bg-[#fff5d8] p-2 text-[11px] leading-snug font-bold text-ink">
-                    A equipe atual cobre a semana mudando {m.affected} horários. São{' '}
-                    {moneyShort(saving!)} a menos por semana do que contratar.
-                  </p>
-                )}
                 <details className="mb-3 rounded-md px-0.5 text-[11px]">
                   <summary className="font-extrabold text-teal underline">Como calculamos?</summary>
                   <p className="mt-1.5 text-muted">
@@ -528,8 +642,8 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                 <div className="mt-auto">
                   <Link
                     href="/publicacao"
-                    className={`${i === 1 ? primary : secondary} w-full`}
-                    data-presentation-primary={i === 1 || undefined}
+                    className={`${rec.cenario === s ? primary : secondary} w-full`}
+                    data-presentation-primary={rec.cenario === s || undefined}
                     onClick={() => {
                       setScenario(s)
                       setPublicationChoice(s)
@@ -542,6 +656,7 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
               </article>
             )
           })}
+        </div>
         </div>
       </div>
     </Modal>
