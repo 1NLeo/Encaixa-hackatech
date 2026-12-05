@@ -27,6 +27,33 @@ import {
   tag,
 } from './ui'
 import { Modal, SaveForm, useWorkspace } from './workspace'
+import { PhoneField, contatosDaEquipe } from './phone-field'
+import { validPhone } from '@/lib/whatsapp'
+
+function WhatsappInput({ unit, person }: { unit: Workspace; person?: Person }) {
+  const [numero, setNumero] = useState(person?.whatsapp ?? '')
+  const outros = contatosDaEquipe(unit.people.filter((p) => p.key !== person?.key))
+  const dono = numero.length >= 10 ? outros.find((c) => c.numero === numero) : undefined
+  return (
+    <PhoneField
+      label="WhatsApp (com DDD)"
+      name="whatsapp"
+      value={numero}
+      onChange={setNumero}
+      contatos={outros}
+      help={
+        dono
+          ? `Atenção: este número já está no cadastro de ${dono.nome}.`
+          : "Opcional. Usado só para avisar mudanças na escala."
+      }
+      error={
+        numero && numero.length >= 10 && !validPhone(numero)
+          ? 'Número inválido: use DDD + 9 + 8 dígitos, por exemplo (61) 99999-9999.'
+          : undefined
+      }
+    />
+  )
+}
 
 const recordNames = {
   preference: 'Prefere',
@@ -173,6 +200,12 @@ export function Team() {
                       <td className="px-3 py-3 text-muted">{labelList(p.skills)}</td>
                       <td className="px-3 py-3">
                         <span className={`${tag} bg-[#eaf4f3] text-teal`}>5×2 · {p.hours}h</span>
+                        <span
+                          className={`mt-1.5 flex items-center gap-1 text-xs font-bold ${p.whatsapp ? 'text-teal' : 'text-muted'}`}
+                        >
+                          <Icon name="whatsapp" size={14} />
+                          {p.whatsapp ? 'Com WhatsApp' : 'Sem número'}
+                        </span>
                       </td>
                       <td className="px-3 py-3">
                         <button
@@ -347,6 +380,7 @@ function PersonEditor({
             required
           />
         </Field>
+        <WhatsappInput unit={unit} person={person} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Função principal">
             <Select name="role" defaultValue={person?.role ?? unit.roles[0]}>

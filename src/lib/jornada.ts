@@ -34,6 +34,8 @@ export type Person = {
   hours: number
   hourly?: number
   noticeDays?: number
+  /** WhatsApp com DDD, 11 dígitos, sem 55. Usado só para avisar mudanças na escala. */
+  whatsapp?: string
   monthly: number | null
   charges: number
   extras: number

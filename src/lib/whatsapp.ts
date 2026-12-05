@@ -1,5 +1,6 @@
 import {
   changesBetween,
+  days,
   folgas,
   longDays,
   money,
@@ -12,7 +13,19 @@ import {
 export const phoneExample = '(61) 99999-9999'
 export const whatsappOpened = 'WhatsApp aberto com a mensagem pronta'
 export const encaixaSlogan = 'Quando a escala encaixa, tem dinheiro em caixa'
-export const weeklyReport = `Encaixa · Restaurante Vizinhança · Semana 14 a 20/12. Cenário publicado: Reorganizar a equipe. Cobertura: almoço 100%, jantar 100%. Custo semanal: R$ 5.100 (+R$ 100; contratar custaria R$ 5.350). Pessoas com horário alterado: 2, ambas avisadas. ${encaixaSlogan}.`
+export const weeklyReport = [
+  '*Encaixa · Relatório da semana* 📊',
+  'Restaurante Vizinhança · 14 a 20/12',
+  '',
+  '✅ *Cenário publicado:* Reorganizar a equipe',
+  '👥 *Cobertura:* almoço 100% · jantar 100%',
+  '💰 *Custo semanal:* R$ 5.100 (+R$ 100)',
+  '↔️ *Contratar custaria:* R$ 5.350',
+  '🔔 *Pessoas avisadas:* 2',
+  '',
+  `_${encaixaSlogan}_`,
+].join('\n')
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '')
 
 export function phoneDigits(value: string) {
   const digits = value.replace(/\D/g, '')
@@ -34,15 +47,28 @@ export function workerNotice(
   week: string,
   unit: string,
 ) {
-  const changes = person.changes.map(({ day, before, after }) => {
-    const when = `${longDays[day].toLowerCase()}, ${shortDate(week, day)}`
-    if (before && after && before.start !== after.start)
-      return `${when}, entrada às ${plainTime(after.start)} (antes era ${plainTime(before.start)})`
-    if (!after) return `${when}, agora é folga`
-    if (!before) return `${when}, novo turno ${shiftTime(after)}`
-    return `${when}, turno ${shiftTime(after)} (antes ${shiftTime(before)})`
+  const linhas = person.changes.map(({ day, before, after }) => {
+    const quando = `• *${days[day]}, ${shortDate(week, day)}* · `
+    if (!after) return `${quando}agora é folga`
+    if (!before) return `${quando}${shiftTime(after)} _(novo)_`
+    if (before.start !== after.start)
+      return `${quando}entrada às ${plainTime(after.start)} _(antes ${plainTime(before.start)})_`
+    return `${quando}${shiftTime(after)} _(antes ${shiftTime(before)})_`
   })
-  return `Olá, ${person.name.split(' ')[0]}! Aqui é o Encaixa, do ${unit}. Sua escala de ${shortWeek(week)} foi publicada. O que mudou: ${changes.join('; ')}. Suas folgas: ${folgas(person.shifts) || 'nenhuma nesta semana'}. Se algo não funcionar para você, peça revisão pelo app.`
+  const mudancas =
+    linhas.length > 10 ? [...linhas.slice(0, 8), `+ ${linhas.length - 8} mudanças no app`] : linhas
+  return [
+    `*Encaixa · ${unit}* 🧩`,
+    `Olá, *${person.name.split(' ')[0]}*! Sua escala de *${shortWeek(week)}* foi publicada.`,
+    '',
+    '📅 *O que mudou para você*',
+    ...mudancas,
+    '',
+    `🌴 *Suas folgas:* ${folgas(person.shifts) || 'nenhuma nesta semana'}`,
+    '',
+    `Algo não funciona para você? Peça revisão em *Minha Jornada*: ${siteUrl}/minha-jornada`,
+    '_Você não precisa explicar o motivo._',
+  ].join('\n')
 }
 
 const servidorPadrao = process.env.NEXT_PUBLIC_WHATSAPP_URL || 'http://localhost:3001'
@@ -57,7 +83,7 @@ export type StatusWhatsapp =
   | 'desconectado'
   | 'fora_do_ar'
 type EstadoWhatsapp = { status: StatusWhatsapp; numeroConectado?: string | null }
-type Mensagem = { nome: string; texto: string }
+type Mensagem = { nome: string; texto: string; numero?: string }
 type ResultadoEnvio = {
   ok: boolean
   enviados: string[]
@@ -185,5 +211,16 @@ export function relatorioSemanal(dados?: {
     diferenca === null
       ? 'diferença indisponível'
       : `${diferenca < 0 ? '−' : '+'}${money(Math.abs(diferenca))} em relação à base`
-  return `Encaixa · ${unidade} · Semana ${shortWeek(semana)}. Cenário publicado: ${cenario}. Cobertura: ${cobertura}. Custo semanal: ${custo === null ? 'indisponível' : money(custo)} (${comparacao}; contratar: ${contratar === null ? 'custo indisponível' : money(contratar)}). Pessoas com horário alterado: ${nomes.length}${nomes.length ? ' · ' + nomes.join(', ') : ''}. ${encaixaSlogan}`
+  return [
+    '*Encaixa · Relatório da semana* 📊',
+    `${unidade} · ${shortWeek(semana)}`,
+    '',
+    `✅ *Cenário publicado:* ${cenario}`,
+    `👥 *Cobertura:* ${cobertura}`,
+    `💰 *Custo semanal:* ${custo === null ? 'indisponível' : money(custo)} (${comparacao})`,
+    `↔️ *Contratar custaria:* ${contratar === null ? 'custo indisponível' : money(contratar)}`,
+    `🔔 *Pessoas com horário alterado:* ${nomes.length}${nomes.length ? ' · ' + nomes.join(', ') : ''}`,
+    '',
+    `_${encaixaSlogan}_`,
+  ].join('\n')
 }

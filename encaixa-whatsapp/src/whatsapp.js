@@ -117,32 +117,33 @@ async function desconectar() {
   }
 }
 
-function enviar(numero, mensagens) {
+// mensagens: [{ nome, texto, numero }] com número já normalizado (55 + DDD + número).
+function enviar(mensagens) {
   const atual = client;
   const conectado = () => client === atual && status === 'conectado';
   const tarefa = fila.then(async () => {
     if (!conectado()) return { codigo: 409, corpo: { ok: false, motivo: motivoDesconectado } };
-    let id;
-    try {
-      id = await atual.getNumberId(numero);
-    } catch {
-      if (!conectado()) return { codigo: 409, corpo: { ok: false, motivo: motivoDesconectado } };
-      console.error(`Falha ao consultar número com final ${numero.slice(-4)}.`);
-      return { codigo: 502, corpo: { ok: false, motivo: 'Não foi possível consultar o número no WhatsApp.' } };
-    }
-    if (!id) return { codigo: 422, corpo: { ok: false, motivo: 'Este número não tem WhatsApp' } };
-
+    const ids = new Map();
     const enviados = [];
+    const entregues = [];
     const erros = [];
-    for (const { nome, texto } of mensagens) {
+    for (const { nome, texto, numero } of mensagens) {
+      const final = numero.slice(-4);
       try {
-        if (conectado() && ultimoEnvio) {
-          const intervalo = 1500 + Math.floor(Math.random() * 1501);
-          await esperar(Math.max(0, ultimoEnvio + intervalo - Date.now()));
-        }
         if (!conectado()) {
           erros.push({ nome, motivo: motivoDesconectado });
           continue;
+        }
+        // getNumberId resolve o nono dígito dos números brasileiros.
+        if (!ids.has(numero)) ids.set(numero, await atual.getNumberId(numero));
+        const id = ids.get(numero);
+        if (!id) {
+          erros.push({ nome, motivo: 'Este número não tem WhatsApp' });
+          continue;
+        }
+        if (ultimoEnvio) {
+          const intervalo = 1500 + Math.floor(Math.random() * 1501);
+          await esperar(Math.max(0, ultimoEnvio + intervalo - Date.now()));
         }
         try {
           await atual.sendMessage(id._serialized, texto);
@@ -150,17 +151,17 @@ function enviar(numero, mensagens) {
           ultimoEnvio = Date.now();
         }
         enviados.push(nome);
-        console.log(`Mensagem enviada para o número com final ${numero.slice(-4)}.`);
+        entregues.push({ nome, final });
+        console.log(`Mensagem enviada para o número com final ${final}.`);
       } catch {
         erros.push({ nome, motivo: 'Não foi possível enviar a mensagem.' });
-        console.error(`Falha no envio para o número com final ${numero.slice(-4)}.`);
+        console.error(`Falha no envio para o número com final ${final}.`);
       }
     }
-    return { codigo: 200, corpo: { ok: true, enviados, erros } };
+    return { codigo: 200, corpo: { ok: true, enviados, entregues, erros } };
   });
   fila = tarefa.catch(() => console.error('Falha inesperada durante o envio.'));
   return tarefa;
 }
 
 module.exports = { iniciar, obterStatus, obterQr, desconectar, enviar, motivoDesconectado };
-

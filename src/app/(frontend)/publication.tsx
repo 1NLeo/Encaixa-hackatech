@@ -24,8 +24,6 @@ import {
   enviarWhatsapp,
   getDestinoWhatsapp,
   relatorioSemanal,
-  phoneDigits,
-  phoneExample,
   phoneMask,
   validPhone,
   whatsappLink,
@@ -49,6 +47,7 @@ import {
 } from './ui'
 import { Modal, SaveForm, WeekPicker, useWorkspace } from './workspace'
 import { perguntarCaca, type RespostaIA } from './ia-actions'
+import { PhoneField, TextoWhatsapp, contatosDaEquipe } from './phone-field'
 
 const primary = `${primaryButton} min-h-11!`
 const secondary = `${secondaryButton} min-h-11!`
@@ -95,6 +94,14 @@ export function Publication() {
   const [copyText, setCopyText] = useState('')
   const [ia, setIa] = useState<(RespostaIA & { key: string }) | null>(null)
   const [gerando, setGerando] = useState(false)
+  const [modoJurado, setModoJurado] = useState(false)
+  const [marcados, setMarcados] = useState<string[]>([])
+  const [numeros, setNumeros] = useState<Record<string, string>>({})
+  const [editando, setEditando] = useState('')
+  const [busca, setBusca] = useState('')
+  const [confirmar, setConfirmar] = useState(false)
+  const [enviadosEm, setEnviadosEm] = useState<Record<string, string>>({})
+  const selecionarTodos = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const destino = getDestinoWhatsapp()
     setPhone(destino)
@@ -131,10 +138,36 @@ export function Publication() {
       : undefined
   const coverageGaps = calc?.cov.filter((entry) => entry.minimum > 0) ?? []
   const valid = validPhone(phone)
-  const needsPhoneFix = phoneTouched && !valid
-  const link = done ? whatsappLink(phone, message) : ''
+  const needsPhoneFix = modoJurado && phoneTouched && !valid
+  const contatos = contatosDaEquipe(state?.people)
+  const numeroDe = (key: string) =>
+    modoJurado
+      ? phone
+      : (numeros[key] ?? state?.people.find((p) => p.key === key)?.whatsapp ?? '')
+  const comNumero = changes.filter((p) => validPhone(numeroDe(p.key)))
+  const escolhidos = comNumero.filter((p) => marcados.includes(p.key))
+  const primeiroNome = (nome: string) => nome.split(' ')[0]
+  const rotuloEnvio = !escolhidos.length
+    ? 'Selecione quem vai receber'
+    : escolhidos.length === 1
+      ? `Enviar para ${primeiroNome(escolhidos[0].name)}`
+      : `Enviar para ${escolhidos.length} pessoas`
+  const filtrados = busca.trim()
+    ? changes.filter((p) => p.name.toLowerCase().includes(busca.trim().toLowerCase()))
+    : changes
+  useEffect(() => {
+    if (selecionarTodos.current)
+      selecionarTodos.current.indeterminate =
+        escolhidos.length > 0 && escolhidos.length < comNumero.length
+  })
+  function marcar(key: string, sim: boolean) {
+    setConfirmar(false)
+    setMarcados((atual) => (sim ? [...new Set([...atual, key])] : atual.filter((k) => k !== key)))
+  }
+  const link = done && selected ? whatsappLink(numeroDe(selected.key), message) : ''
   function focusPhone() {
     setPhoneTouched(true)
+    document.getElementById('aviso-whatsapp')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     phoneInput.current?.focus()
   }
 
@@ -181,11 +214,17 @@ export function Publication() {
   }
 
   async function send(tipo: 'notice' | 'report') {
-    const numero = tipo === 'notice' ? phone : reportPhone
-    if (!state || !done || !pub || !conectado || !validPhone(numero) || inFlight.current) return
+    const numero = tipo === 'notice' ? (modoJurado ? phone : '') : reportPhone
+    if (!state || !done || !pub || !conectado || inFlight.current) return
+    if ((tipo === 'report' || modoJurado) && !validPhone(numero)) return
+    setConfirmar(false)
     const mensagens =
       tipo === 'notice'
-        ? changes.map((p) => ({ nome: p.name, texto: workerNotice(p, week, state.name) }))
+        ? escolhidos.map((p) => ({
+            nome: p.name,
+            texto: workerNotice(p, week, state.name),
+            numero: numeroDe(p.key),
+          }))
         : [{ nome: 'Relatório', texto: textoRelatorio }]
     if (!mensagens.length) return
     const setResultado = tipo === 'notice' ? setNoticeResult : setReportResult
@@ -205,6 +244,21 @@ export function Publication() {
         (ok ? 'Nenhum envio foi confirmado.' : 'Não foi possível enviar pelo WhatsApp.')
       setResultado({ key: resultKey, text: texto })
       notify(texto)
+      if (tipo === 'notice' && enviados.length) {
+        const hora = new Date()
+          .toLocaleTimeString('pt-BR', {
+            timeZone: 'America/Sao_Paulo',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+          .replace(':', 'h')
+        const chaves = escolhidos.filter((p) => enviados.includes(p.name)).map((p) => p.key)
+        setEnviadosEm((atual) => ({
+          ...atual,
+          ...Object.fromEntries(chaves.map((k) => [`${resultKey}:${k}`, hora])),
+        }))
+        setMarcados((atual) => atual.filter((k) => !chaves.includes(k)))
+      }
     } finally {
       inFlight.current = false
       setSending(null)
@@ -329,15 +383,13 @@ export function Publication() {
               </div>
             )}
             <div className="mt-4 flex flex-wrap items-end gap-2">
-              <Field label="Número que recebe o relatório (com DDD)" className="min-w-56 flex-1">
-                <Input
-                  className="min-h-11!"
-                  type="tel"
-                  value={phoneMask(reportPhone)}
-                  placeholder={phoneExample}
-                  onChange={(e) => setReportPhone(phoneDigits(e.target.value))}
-                />
-              </Field>
+              <PhoneField
+                className="min-w-56 flex-1"
+                label="Número que recebe o relatório (com DDD)"
+                value={reportPhone}
+                onChange={setReportPhone}
+                contatos={contatos}
+              />
               <button
                 type="button"
                 className={primary}
@@ -440,109 +492,276 @@ export function Publication() {
         </div>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <section className={`${panel} p-4 sm:p-5`}>
+        <section id="aviso-whatsapp" className={`${panel} scroll-mt-24 p-4 sm:p-5`}>
           <SectionTitle
             icon="whatsapp"
             title="Aviso pelo WhatsApp"
-            subtitle="Avise quem recebeu turnos novos ou alterados"
+            subtitle="Escolha quem recebe o aviso de turnos novos ou alterados"
           />
-          <p className="mt-4 text-sm font-bold">
-            Quem será avisado:{' '}
-            <span className="font-extrabold text-teal">
-              {changes.length ? labelList(changes.map((p) => p.name)) : 'ninguém'}
-            </span>
-          </p>
-          <div
-            className="my-2 flex flex-wrap gap-2"
-            role="group"
-            aria-label="Escolher a mensagem por pessoa"
-          >
-            {changes.map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                aria-pressed={selected?.key === p.key}
-                onClick={() => {
-                  setRecipient(p.key)
-                  setCopy('')
-                }}
-                className={selected?.key === p.key ? primary : secondary}
-              >
-                <Icon name="user" size={14} />
-                {p.name}
-              </button>
-            ))}
-          </div>
-          <div className="my-5 rounded-2xl bg-[#eef6f2] p-4">
-            <div className="mb-3 flex items-center gap-2 text-xs font-extrabold text-[#235948]">
-              <Icon name="message" size={17} /> Prévia da mensagem{' '}
-              <span className={`${tag} ml-auto bg-white text-teal`}>
-                {done && pub ? `Versão ${pub.version}` : 'Prévia'}
-              </span>
+          {!state?.people.length ? (
+            <div className="mt-4 rounded-2xl bg-[#f6f9fa] p-4 text-sm">
+              <p className="font-bold">Cadastre a equipe na tela Equipe.</p>
+              <Link href="/equipe" className={`${secondary} mt-3`}>
+                Ir para Equipe <Icon name="arrow" size={16} />
+              </Link>
             </div>
-            <p className="rounded-[4px_16px_16px_16px] bg-white px-4 py-3 text-sm leading-relaxed text-ink shadow-[0_1px_2px_#1e2a4a14]">
-              {message || 'Nenhum turno novo ou alterado para avisar.'}
-            </p>
-          </div>
-          <Field label="Número de WhatsApp para o aviso (com DDD)">
-            <Input
-              className="min-h-11!"
-              ref={phoneInput}
-              type="tel"
-              inputMode="tel"
-              value={phoneMask(phone)}
-              placeholder={phoneExample}
-              autoComplete="off"
-              aria-invalid={needsPhoneFix}
-              aria-describedby="phone-instruction"
-              onChange={(e) => setPhone(phoneDigits(e.target.value))}
-              onBlur={() => {
-                if (phone) setPhoneTouched(true)
-              }}
-            />
-          </Field>
-          <p
-            id="phone-instruction"
-            className={`mt-1.5 text-xs ${needsPhoneFix ? 'font-bold text-[#B42318]' : 'text-muted'}`}
-          >
-            {needsPhoneFix
-              ? 'Digite 11 dígitos: 2 do DDD e 9 do celular, começando com 9.'
-              : 'Na demonstração, todos os avisos vão para este número (por exemplo, o do jurado). O número não é salvo.'}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {done && pub && valid && conectado && changes.length > 0 && (
-              <button
-                type="button"
-                className={primary}
-                disabled={!!sending}
-                onClick={() => send('notice')}
+          ) : !changes.length ? (
+            <div className="mt-4 flex items-center gap-3 rounded-2xl bg-[#f6f9fa] p-4">
+              <Image
+                src="/encaixa-mascote.webp"
+                alt=""
+                width={405}
+                height={545}
+                className="h-16 w-auto shrink-0"
+              />
+              <p className="text-sm font-bold">
+                Ninguém teve o horário alterado nesta publicação. Não há aviso para enviar.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold">
+                  <input
+                    ref={selecionarTodos}
+                    type="checkbox"
+                    className="size-5 accent-[#137A73]"
+                    disabled={!comNumero.length}
+                    checked={comNumero.length > 0 && escolhidos.length === comNumero.length}
+                    onChange={(e) => {
+                      setConfirmar(false)
+                      setMarcados(e.target.checked ? comNumero.map((p) => p.key) : [])
+                    }}
+                  />
+                  Selecionar todos
+                </label>
+                <span className="text-xs font-bold text-muted" aria-live="polite">
+                  {escolhidos.length} de {changes.length}{' '}
+                  {changes.length === 1 ? 'selecionado' : 'selecionados'}
+                </span>
+              </div>
+              {changes.length > 6 && (
+                <Field label="Buscar pessoa" className="mt-2">
+                  <Input
+                    className="min-h-11!"
+                    type="search"
+                    value={busca}
+                    placeholder="Digite um nome"
+                    onChange={(e) => setBusca(e.target.value)}
+                  />
+                </Field>
+              )}
+              <ul
+                className="mt-2 max-h-[360px] divide-y divide-[#e8eef2] overflow-y-auto rounded-2xl border border-[#e8eef2]"
+                aria-label="Pessoas com horário alterado"
               >
-                <Icon name="whatsapp" size={18} />
-                {sending === 'notice'
-                  ? 'Enviando…'
-                  : `Enviar aviso para ${changes.length} ${changes.length === 1 ? 'pessoa' : 'pessoas'}`}
-              </button>
-            )}
-            {!done && (
-              <button
-                type="button"
-                className={primary}
-                data-presentation-primary
-                disabled={!calc || busy || !!error || same}
-                onClick={() => setModal('publish')}
-              >
-                <Icon name="check" size={16} /> Aprovar e publicar
-              </button>
-            )}
-            <button
-              type="button"
-              className={secondary}
-              disabled={!message}
-              onClick={() => copiar(message)}
-            >
-              <Icon name="copy" size={16} /> Copiar mensagem
-            </button>
-          </div>
+                {filtrados.map((p) => {
+                  const numero = numeroDe(p.key)
+                  const temNumero = validPhone(numero)
+                  const enviadoAs = enviadosEm[`${resultKey}:${p.key}`]
+                  const ativo = selected?.key === p.key
+                  return (
+                    <li
+                      key={p.key}
+                      className={`flex flex-wrap items-center gap-3 px-3 py-2 ${ativo ? 'bg-[#eef6f2]' : ''}`}
+                    >
+                      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                        <span className="sr-only">Enviar aviso para {p.name}</span>
+                        <input
+                          type="checkbox"
+                          className="size-5 accent-[#137A73]"
+                          disabled={!temNumero}
+                          checked={temNumero && marcados.includes(p.key)}
+                          onChange={(e) => marcar(p.key, e.target.checked)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left"
+                        aria-pressed={ativo}
+                        onClick={() => {
+                          setRecipient(p.key)
+                          setCopy('')
+                        }}
+                      >
+                        <span className="text-sm font-extrabold">{p.name}</span>
+                        <span className="text-xs text-muted">
+                          {p.changes.length} {p.changes.length === 1 ? 'mudança' : 'mudanças'} ·
+                          ver mensagem
+                        </span>
+                      </button>
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                        {enviadoAs && (
+                          <span className={`${tag} bg-[#e7f5f1] text-teal`}>Enviado ✓ às {enviadoAs}</span>
+                        )}
+                        {modoJurado ? (
+                          <span className="text-muted">Vai para o número do jurado</span>
+                        ) : editando === p.key ? null : temNumero ? (
+                          <>
+                            <span className="text-ink">{phoneMask(numero)}</span>
+                            <button
+                              type="button"
+                              className="min-h-11 px-2 text-teal underline"
+                              onClick={() => setEditando(p.key)}
+                            >
+                              Trocar<span className="sr-only"> o número de {p.name}</span>
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-muted">Sem número ·</span>
+                            <button
+                              type="button"
+                              className="min-h-11 px-1 text-teal underline"
+                              onClick={() => setEditando(p.key)}
+                            >
+                              Adicionar<span className="sr-only"> número de {p.name}</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {editando === p.key && !modoJurado && (
+                        <div className="flex w-full flex-wrap items-end gap-2 pb-2 pl-14">
+                          <PhoneField
+                            className="min-w-56 flex-1"
+                            label={`WhatsApp de ${primeiroNome(p.name)} (só neste envio)`}
+                            value={numeros[p.key] ?? numero}
+                            onChange={(n) => setNumeros((atual) => ({ ...atual, [p.key]: n }))}
+                            contatos={contatos}
+                            help="Para salvar de vez, edite a pessoa na tela Equipe."
+                          />
+                          <button
+                            type="button"
+                            className={secondary}
+                            onClick={() => {
+                              setEditando('')
+                              if (validPhone(numeros[p.key] ?? '')) marcar(p.key, true)
+                            }}
+                          >
+                            <Icon name="check" size={16} /> Pronto
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+              {!modoJurado && changes.some((p) => !validPhone(numeroDe(p.key))) && (
+                <p className="mt-2 text-xs text-muted">
+                  Quem está sem número não pode ser marcado.{' '}
+                  <Link href="/equipe" className="font-bold text-teal underline">
+                    Cadastrar números na Equipe
+                  </Link>
+                </p>
+              )}
+              <div className="my-5 rounded-2xl bg-[#e7ddd3] p-3">
+                <div className="mb-2 flex items-center gap-2 text-xs font-extrabold text-[#235948]">
+                  <Icon name="message" size={17} /> Prévia para {selected?.name ?? '—'}
+                  <span className={`${tag} ml-auto bg-white text-teal`}>
+                    {done && pub ? `Versão ${pub.version}` : 'Prévia'}
+                  </span>
+                </div>
+                <div className="ml-auto max-w-[92%] rounded-[16px_4px_16px_16px] bg-[#d9fdd3] px-4 py-3 shadow-[0_1px_2px_#1e2a4a1f]">
+                  <TextoWhatsapp texto={message || 'Nenhum turno novo ou alterado para avisar.'} />
+                </div>
+              </div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="size-5 accent-[#137A73]"
+                  checked={modoJurado}
+                  onChange={(e) => {
+                    setModoJurado(e.target.checked)
+                    setConfirmar(false)
+                  }}
+                />
+                Modo jurado: enviar todos os avisos para um número só
+              </label>
+              {modoJurado && (
+                <>
+                  <PhoneField
+                    className="mt-2"
+                    label="Número que recebe todos os avisos (com DDD)"
+                    value={phone}
+                    onChange={(n) => {
+                      setPhone(n)
+                      setPhoneTouched(true)
+                    }}
+                    contatos={contatos}
+                    inputRef={phoneInput}
+                    error={
+                      needsPhoneFix
+                        ? 'Digite 11 dígitos: 2 do DDD e 9 do celular, começando com 9.'
+                        : undefined
+                    }
+                    help="Cada aviso chega com o nome da pessoa. O número não é salvo."
+                  />
+                </>
+              )}
+              {confirmar && escolhidos.length > 0 ? (
+                <div role="alertdialog" aria-label="Confirmar envio" className="mt-4 rounded-2xl border border-[#137A73] p-4">
+                  <p className="text-sm font-bold">
+                    Enviar o aviso para {labelList(escolhidos.map((p) => primeiroNome(p.name)))} pelo
+                    WhatsApp?
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={primary}
+                      disabled={!!sending}
+                      onClick={() => send('notice')}
+                    >
+                      <Icon name="whatsapp" size={18} /> Sim, enviar
+                    </button>
+                    <button type="button" className={secondary} onClick={() => setConfirmar(false)}>
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {done && pub && (
+                    <button
+                      type="button"
+                      className={primary}
+                      disabled={
+                        !!sending || !conectado || !escolhidos.length || (modoJurado && !valid)
+                      }
+                      onClick={() => setConfirmar(true)}
+                    >
+                      <Icon name="whatsapp" size={18} />
+                      {sending === 'notice' ? 'Enviando…' : rotuloEnvio}
+                    </button>
+                  )}
+                  {!done && (
+                    <button
+                      type="button"
+                      className={primary}
+                      data-presentation-primary
+                      disabled={!calc || busy || !!error || same}
+                      onClick={() => setModal('publish')}
+                    >
+                      <Icon name="check" size={16} /> Aprovar e publicar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={secondary}
+                    disabled={!message}
+                    onClick={() => copiar(message)}
+                  >
+                    <Icon name="copy" size={16} /> Copiar mensagem
+                  </button>
+                </div>
+              )}
+              {done && pub && !conectado && (
+                <p className="mt-2 text-xs text-muted">
+                  Conecte o WhatsApp no menu lateral para enviar direto daqui.
+                </p>
+              )}
+            </>
+          )}
           {noticeResult?.key === resultKey && (
             <p role="status" className="mt-2 text-sm font-bold">
               {noticeResult.text}

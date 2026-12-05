@@ -8,20 +8,29 @@ import {
   encaixaSlogan,
   enviarWhatsapp,
   getDestinoWhatsapp,
-  phoneDigits,
   phoneMask,
   qrWhatsapp,
   setDestinoWhatsapp,
   validPhone,
   whatsappLink,
 } from '@/lib/whatsapp'
-import { Field, Icon, Input, panel, primary, secondary, Title } from './ui'
+import { Icon, panel, primary, secondary, tag, Title } from './ui'
+import { PhoneField, contatosDaEquipe } from './phone-field'
 import { useWorkspace } from './workspace'
 
-const mensagemTeste = 'Olá! Aqui é o Encaixa. O WhatsApp está conectado. ' + encaixaSlogan
+const mensagemTeste = [
+  '*Encaixa* 🧩',
+  'Olá! O WhatsApp da empresa está *conectado* ✅',
+  '',
+  'A partir de agora, cada pessoa da equipe recebe aqui o aviso quando a escala dela mudar.',
+  '',
+  `_${encaixaSlogan}_`,
+].join('\n')
 
 export function ConnectWhatsapp() {
-  const { whatsapp, atualizarWhatsapp, servidorWhatsapp } = useWorkspace()
+  const { whatsapp, atualizarWhatsapp, servidorWhatsapp, state } = useWorkspace()
+  const pessoas = state?.people ?? []
+  const contatos = contatosDaEquipe(pessoas)
   const [qr, setQr] = useState<string | null>(null)
   const [numero, setNumero] = useState('')
   const [salvo, setSalvo] = useState('')
@@ -149,14 +158,13 @@ export function ConnectWhatsapp() {
       {conectado && (
         <section className={`${panel} mt-4 max-w-2xl space-y-3 p-5`}>
           <h2 className="text-lg font-extrabold">2. Quem vai receber as mensagens</h2>
-          <Field label="Número de WhatsApp de quem recebe (com DDD)">
-            <Input
-              className="min-h-11!"
-              type="tel"
-              value={phoneMask(numero)}
-              onChange={(e) => setNumero(phoneDigits(e.target.value))}
-            />
-          </Field>
+          <PhoneField
+            label="Número para a mensagem de teste (com DDD)"
+            value={numero}
+            onChange={setNumero}
+            contatos={contatos}
+            help="Digite um número ou o nome de alguém da equipe."
+          />
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -185,6 +193,35 @@ export function ConnectWhatsapp() {
           </Link>
         </section>
       )}
+      <section className={`${panel} mt-4 max-w-2xl p-5`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold">Contatos da equipe</h2>
+          <Link href="/equipe" className="text-sm font-bold text-teal underline">
+            Editar na Equipe
+          </Link>
+        </div>
+        <p className="mt-1 text-xs text-muted">
+          Cada aviso de escala vai para o WhatsApp da própria pessoa.
+        </p>
+        {pessoas.length ? (
+          <ul className="mt-3 divide-y divide-[#e8eef2]">
+            {pessoas.map((p) => (
+              <li key={p.key} className="flex min-h-11 flex-wrap items-center gap-2 py-2 text-sm">
+                <span className="font-extrabold">{p.name}</span>
+                {p.whatsapp && validPhone(p.whatsapp) ? (
+                  <span className={`${tag} ml-auto bg-[#e7f5f1] text-teal`}>
+                    <Icon name="whatsapp" size={14} /> {phoneMask(p.whatsapp)}
+                  </span>
+                ) : (
+                  <span className={`${tag} ml-auto bg-[#f2f4f7] text-muted`}>Sem número</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm font-bold">Cadastre a equipe na tela Equipe.</p>
+        )}
+      </section>
       {resultado && (
         <p role="status" className="mt-3 text-sm font-bold">
           {resultado}

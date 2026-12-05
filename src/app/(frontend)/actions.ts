@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { getPayloadClient } from '@/lib/payload'
-import { workerNotice } from '@/lib/whatsapp'
+import { phoneDigits, validPhone, workerNotice } from '@/lib/whatsapp'
 import { getWhatsAppDemoConfig, sendWhatsAppDemoMessage } from '@/lib/whatsapp-cloud'
 import {
   changesBetween,
@@ -157,6 +157,11 @@ function personRecord(unit: Workspace, form: FormData, previous?: Person): Perso
   const hourly = text(form, 'hourly') ? number(form, 'hourly', 0, 1000) : undefined
   const charges = text(form, 'charges') ? number(form, 'charges', 0, 300) : 0
   const extras = text(form, 'extras') ? number(form, 'extras', 0, 20000) : 0
+  const whatsapp = phoneDigits(text(form, 'whatsapp', 24))
+  check(
+    !whatsapp || validPhone(whatsapp),
+    'WhatsApp inválido: use DDD + 9 + 8 dígitos, por exemplo (61) 99999-9999, ou deixe em branco.',
+  )
   const skills = [
     ...new Set([
       role,
@@ -198,6 +203,7 @@ function personRecord(unit: Workspace, form: FormData, previous?: Person): Perso
     color: previous?.color ?? unit.people.length % 6,
     windows: previous?.windows ?? [],
     noticeDays: previous?.noticeDays,
+    ...(whatsapp && { whatsapp }),
     base,
   }
 }
