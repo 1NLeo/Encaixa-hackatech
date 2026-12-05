@@ -1,0 +1,503 @@
+'use client'
+
+import Image from 'next/image'
+import Link from 'next/link'
+import { useRef, useState } from 'react'
+import {
+  changesBetween,
+  latest,
+  longDays,
+  metrics,
+  rowError,
+  sameShift,
+  scenarioLabels,
+  scenarios,
+  shortDate,
+  shortWeek,
+  labelList,
+  weekLabel,
+  type Review,
+  type Scenario,
+} from '@/lib/jornada'
+import {
+  encaixaSlogan,
+  phoneDigits,
+  phoneExample,
+  phoneMask,
+  validPhone,
+  whatsappLink,
+  whatsappOpened,
+  workerNotice,
+} from '@/lib/whatsapp'
+import {
+  Avatar,
+  Empty,
+  Field,
+  Icon,
+  Input,
+  SectionTitle,
+  Select,
+  Title,
+  inputClass,
+  panel,
+  primary,
+  secondary,
+  tag,
+} from './ui'
+import { Modal, SaveForm, WeekPicker, useWorkspace } from './workspace'
+
+const openReview = (r: Review) => ['pending', 'sent', 'reviewing'].includes(r.status)
+export const reviewStatus = (r: Review) =>
+  r.status === 'pending'
+    ? 'Pendente'
+    : r.status === 'sent'
+      ? 'Enviado'
+      : r.status === 'reviewing'
+        ? 'Em análise'
+        : 'Respondido'
+
+export function Publication() {
+  const {
+    state,
+    week,
+    scenario,
+    publicationChoice,
+    setPublicationChoice,
+    setScenario,
+    busy,
+    mutate,
+    notify,
+  } = useWorkspace()
+  const mode = publicationChoice ?? (scenario === 'base' ? 'reorganized' : scenario)
+  const [modal, setModal] = useState<'publish' | 'history' | 'copy' | null>(null)
+  const [resolve, setResolve] = useState<{
+    review: Review
+    decision: 'approved' | 'answered'
+  } | null>(null)
+  const [recipient, setRecipient] = useState('')
+  const [phone, setPhone] = useState('')
+  const [phoneTouched, setPhoneTouched] = useState(false)
+  const phoneInput = useRef<HTMLInputElement>(null)
+  const [copy, setCopy] = useState('')
+  const calc = state ? metrics(state, week, mode) : null
+  const pub = state ? latest(state, week) : undefined
+  const compare = calc && state ? (pub?.rows ?? metrics(state, week, 'base').rows) : []
+  const same = !!(
+    pub &&
+    calc &&
+    calc.rows.length === pub.rows.length &&
+    calc.rows.every((r) =>
+      pub.rows.some(
+        (old) =>
+          old.key === r.key &&
+          old.name === r.name &&
+          r.shifts.every((s, i) => sameShift(s, old.shifts[i])),
+      ),
+    )
+  )
+  const done = !!(same && pub && pub.version > 1)
+  const changes =
+    done && pub ? changesBetween(pub.rows, pub.previous) : changesBetween(calc?.rows ?? [], compare)
+  const selected = changes.find((r) => r.key === recipient) ?? changes[0]
+  const message = selected && state ? workerNotice(selected, week, state.name) : ''
+  const reviews = state?.reviews.filter((r) => r.week === week) ?? []
+  const pending = reviews.filter(openReview).length
+  const error =
+    state && calc
+      ? !calc.rows.length
+        ? 'Adicione profissionais na tela Equipe.'
+        : calc.minimum > 0
+          ? 'Cubra o mínimo de cada turno antes de publicar.'
+          : calc.rows.map((r) => rowError(r, r.shifts, week, state, true)).find(Boolean)
+      : undefined
+  const valid = validPhone(phone)
+  const needsPhoneFix = phoneTouched && !valid
+  const link = done ? whatsappLink(phone, message) : ''
+  function focusPhone() {
+    setPhoneTouched(true)
+    phoneInput.current?.focus()
+  }
+  const upcoming = (pub?.version ?? 0) + 1
+  return (
+    <>
+      <Title
+        title="Publicação da Grade"
+        subtitle="Confira a escala e avise quem teve o horário alterado."
+      >
+        <WeekPicker />
+      </Title>
+      {done && pub && (
+        <section
+          role="status"
+          className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-[#b5e1d4] bg-[#e9f8f3] p-4 sm:px-5"
+        >
+          <div className="relative shrink-0 px-3">
+            <Icon name="spark" size={24} className="absolute top-0 right-0 text-[#b47809]" />
+            <Icon name="spark" size={16} className="absolute top-8 -left-0.5 text-teal" />
+            <Image
+              src="/encaixa-mascote.webp"
+              alt="Cacá comemorando a publicação"
+              width={405}
+              height={545}
+              className="h-[100px] w-auto"
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2 text-sm font-extrabold text-teal">
+              <Icon name="check" size={17} /> Versão {pub.version} · publicada por {pub.by} às{' '}
+              {new Date(pub.at).toLocaleTimeString('pt-BR', {
+                timeZone: 'America/Sao_Paulo',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </p>
+            <h2 className="mt-1 text-xl leading-tight font-extrabold">{encaixaSlogan}</h2>
+            <p className="mt-1 text-xs text-muted">
+              A grade já está em Minha Jornada. O envio do aviso é confirmado no WhatsApp.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/minha-jornada" className={secondary}>
+              Ver Minha Jornada <Icon name="arrow" size={16} />
+            </Link>
+            {link ? (
+              <a
+                className={primary}
+                data-presentation-primary
+                href={link}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => notify(whatsappOpened)}
+              >
+                <Icon name="whatsapp" size={18} /> Abrir WhatsApp <Icon name="arrowUp" size={14} />
+              </a>
+            ) : (
+              <button
+                type="button"
+                className={primary}
+                data-presentation-primary
+                disabled={!message}
+                onClick={focusPhone}
+              >
+                <Icon name="whatsapp" size={18} /> Abrir WhatsApp
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#c7e6df] bg-[#e8f7f2] px-4 py-3.5 sm:px-5">
+        <SectionTitle
+          icon="layers"
+          title={done ? 'Grade atual publicada' : 'Próxima publicação'}
+          subtitle={
+            pub
+              ? `Versão ${pub.version} vigente · ${pub.by}`
+              : 'A equipe só vê a nova escala depois da aprovação.'
+          }
+        />
+        <div className="flex flex-wrap items-end gap-2">
+          {pub && (
+            <button type="button" className={secondary} onClick={() => setModal('history')}>
+              Histórico
+            </button>
+          )}
+          <Field label="Cenário para publicar">
+            <Select
+              value={mode}
+              onChange={(e) => {
+                const next = e.target.value as Scenario
+                setPublicationChoice(next)
+                setScenario(next)
+                setCopy('')
+              }}
+            >
+              {scenarios.map((s) => (
+                <option value={s} key={s}>
+                  {scenarioLabels[s]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      </div>
+      {error && (
+        <p
+          role="status"
+          className="mb-4 flex items-center gap-2 rounded-lg bg-[#fff1ef] p-3 text-xs font-bold text-[#B42318]"
+        >
+          <Icon name="close" size={16} />
+          {error}
+        </p>
+      )}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <section className={`${panel} p-4 sm:p-5`}>
+          <SectionTitle
+            icon="whatsapp"
+            title="Aviso pelo WhatsApp"
+            subtitle="Avise só quem teve o horário alterado"
+          />
+          <p className="mt-4 text-sm font-bold">
+            Quem será avisado:{' '}
+            <span className="font-extrabold text-teal">
+              {changes.length ? labelList(changes.map((p) => p.name)) : 'ninguém'}
+            </span>
+          </p>
+          <div
+            className="my-2 flex flex-wrap gap-2"
+            role="group"
+            aria-label="Escolher a mensagem por pessoa"
+          >
+            {changes.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                aria-pressed={selected?.key === p.key}
+                onClick={() => {
+                  setRecipient(p.key)
+                  setCopy('')
+                }}
+                className={selected?.key === p.key ? primary : secondary}
+              >
+                <Icon name="user" size={14} />
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <div className="my-4 overflow-hidden rounded-xl border border-[#d5e8df] bg-[#f1f7f2]">
+            <div className="flex items-center gap-2 border-b border-[#d9e9e1] bg-[#e7f3ed] px-3 py-2.5 text-xs font-extrabold text-[#235948]">
+              <Icon name="message" size={17} /> Prévia da mensagem{' '}
+              <span className={`${tag} ml-auto bg-white text-teal`}>
+                {done && pub ? `Versão ${pub.version}` : 'Prévia'}
+              </span>
+            </div>
+            <p className="m-3 rounded-[3px_12px_12px_12px] bg-white px-3 py-3 text-[13px] leading-relaxed text-ink shadow-sm">
+              {message ||
+                'Nenhum aviso individual para este cenário. Escolha o 5×2 reorganizado para ver os avisos da demo.'}
+            </p>
+          </div>
+          <Field label="Número de WhatsApp para o aviso (com DDD)">
+            <Input
+              ref={phoneInput}
+              type="tel"
+              inputMode="tel"
+              value={phoneMask(phone)}
+              placeholder={phoneExample}
+              autoComplete="off"
+              aria-invalid={needsPhoneFix}
+              aria-describedby="phone-instruction"
+              onChange={(e) => setPhone(phoneDigits(e.target.value))}
+              onBlur={() => {
+                if (phone) setPhoneTouched(true)
+              }}
+            />
+          </Field>
+          <p
+            id="phone-instruction"
+            className={`mt-1.5 text-xs ${needsPhoneFix ? 'font-bold text-[#B42318]' : 'text-muted'}`}
+          >
+            {needsPhoneFix
+              ? 'Digite 11 dígitos: 2 do DDD e 9 do celular, começando com 9.'
+              : 'Use o número do jurado para testar um aviso por vez. O número não é salvo.'}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {!done && (
+              <button
+                type="button"
+                className={primary}
+                data-presentation-primary
+                disabled={!calc || busy || !!error || same}
+                onClick={() => {
+                  if (phone && !valid) {
+                    setPhoneTouched(true)
+                    return
+                  }
+                  setModal('publish')
+                }}
+              >
+                <Icon name="check" size={16} /> Aprovar e publicar
+              </button>
+            )}
+            <button
+              type="button"
+              className={secondary}
+              disabled={!message}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(message)
+                  setCopy('Mensagem copiada.')
+                } catch {
+                  setModal('copy')
+                }
+              }}
+            >
+              <Icon name="copy" size={16} /> Copiar mensagem
+            </button>
+          </div>
+          {copy && (
+            <p className="mt-2 text-xs font-bold text-teal" role="status">
+              {copy}
+            </p>
+          )}
+        </section>
+        <section className={`${panel} p-4 sm:p-5`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SectionTitle
+              icon="users"
+              title="Pedidos de revisão"
+              subtitle="Veja o que precisa funcionar melhor para a equipe."
+            />
+            <span className={`${tag} bg-[#FFC93C] text-ink`}>
+              <Icon name="clock" size={13} />
+              {pending} {pending === 1 ? 'pendente' : 'pendentes'}
+            </span>
+          </div>
+          <div className="mt-4 space-y-3">
+            {!reviews.length && (
+              <Empty
+                title="Nenhum pedido nesta semana"
+                text="Os pedidos feitos em Minha Jornada aparecem aqui."
+                icon="message"
+              />
+            )}
+            {reviews.map((r) => (
+              <article key={r.key} className="rounded-xl border border-line p-3.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Avatar
+                    name={r.name}
+                    color={state?.people.find((p) => p.key === r.person)?.color ?? 0}
+                  />
+                  <div className="flex-1">
+                    <h3 className="text-sm font-extrabold">{r.name}</h3>
+                    <p className="text-xs font-semibold text-muted">
+                      {longDays[r.day]} {shortDate(week, r.day)}
+                    </p>
+                  </div>
+                  <span
+                    className={`${tag} ${openReview(r) ? 'bg-[#FFC93C] text-ink' : 'bg-[#e4f4ed] text-[#185744]'}`}
+                  >
+                    <Icon name={openReview(r) ? 'clock' : 'check'} size={13} />
+                    {reviewStatus(r)}
+                  </span>
+                </div>
+                <p className="my-3 rounded-lg bg-canvas p-3 text-[13px] text-ink">{r.message}</p>
+                {openReview(r) ? (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className={primary}
+                      onClick={() => setResolve({ review: r, decision: 'approved' })}
+                    >
+                      <Icon name="check" size={15} /> Aceitar
+                    </button>
+                    <button
+                      className={secondary}
+                      onClick={() => setResolve({ review: r, decision: 'answered' })}
+                    >
+                      <Icon name="message" size={15} /> Responder
+                    </button>
+                    {r.status === 'sent' && (
+                      <button
+                        className={secondary}
+                        disabled={busy}
+                        onClick={() => {
+                          const f = new FormData()
+                          f.set('op', 'resolve')
+                          f.set('scenario', mode)
+                          f.set('review', r.key)
+                          f.set('resolution', 'reviewing')
+                          mutate(f, 'Pedido marcado como em análise.')
+                        }}
+                      >
+                        Iniciar análise
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs font-bold text-muted">{r.response}</p>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
+      {modal === 'publish' && (
+        <Modal
+          title={`Publicar a versão ${upcoming} da semana ${shortWeek(week)}?`}
+          close={() => setModal(null)}
+        >
+          <SaveForm
+            op="publish"
+            params={{ scenario: mode }}
+            close={() => setModal(null)}
+            success="Grade publicada. Os avisos estão prontos."
+            label="Confirmar publicação"
+          >
+            <p className="text-sm font-extrabold">
+              {changes.length === 1
+                ? '1 pessoa será avisada.'
+                : `${changes.length} pessoas serão avisadas.`}
+            </p>
+            <p className="text-sm text-muted">
+              Confira a prévia. O envio será confirmado por você no WhatsApp.
+            </p>
+          </SaveForm>
+        </Modal>
+      )}
+      {modal === 'history' && (
+        <Modal
+          title="Histórico de publicação"
+          subtitle={weekLabel(week)}
+          close={() => setModal(null)}
+        >
+          <ul className="divide-y divide-line">
+            {state?.publications
+              .filter((p) => p.week === week)
+              .map((p) => (
+                <li key={p.version} className="py-3 text-sm">
+                  <p className="font-extrabold">
+                    Versão {p.version} · {scenarioLabels[p.scenario]}
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    {p.by} ·{' '}
+                    {new Date(p.at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
+                  </p>
+                </li>
+              ))}
+          </ul>
+        </Modal>
+      )}
+      {modal === 'copy' && (
+        <Modal title="Copiar mensagem" close={() => setModal(null)}>
+          <Field label="Selecione e copie a mensagem">
+            <textarea className={inputClass} readOnly value={message} rows={8} />
+          </Field>
+        </Modal>
+      )}
+      {resolve && (
+        <Modal
+          title={resolve.decision === 'approved' ? 'Aceitar pedido' : 'Responder ao pedido'}
+          subtitle={`${resolve.review.name} · ${longDays[resolve.review.day]} ${shortDate(week, resolve.review.day)}`}
+          close={() => setResolve(null)}
+        >
+          <SaveForm
+            op="resolve"
+            params={{ review: resolve.review.key, resolution: resolve.decision, scenario: mode }}
+            close={() => setResolve(null)}
+            success="Resposta registrada em Minha Jornada."
+            label={resolve.decision === 'approved' ? 'Confirmar aceite' : 'Enviar resposta'}
+          >
+            <p className="text-sm text-muted">{resolve.review.message}</p>
+            <Field label={resolve.decision === 'approved' ? 'Resposta (opcional)' : 'Sua resposta'}>
+              <textarea
+                className={inputClass}
+                name="response"
+                maxLength={280}
+                rows={3}
+                required={resolve.decision === 'answered'}
+              />
+            </Field>
+          </SaveForm>
+        </Modal>
+      )}
+    </>
+  )
+}

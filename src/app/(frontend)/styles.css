@@ -1,0 +1,113 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Manrope', 'Segoe UI', sans-serif;
+  --color-ink: #1e2a4a;
+  --color-muted: #596c82;
+  --color-line: #e0e8ee;
+  --color-canvas: #f5f8fa;
+  --color-teal: #137a73;
+}
+
+@layer base {
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid #137a73;
+    outline-offset: 3px;
+  }
+  aside :focus-visible {
+    outline-color: #ffc93c;
+  }
+}
+
+[data-text-size='1'] {
+  zoom: 1.12;
+}
+[data-text-size='2'] {
+  zoom: 1.25;
+}
+.presentation-mode
+  :is(main, header)
+  :is(
+    .text-xs,
+    .text-sm,
+    .text-base,
+    [class*='text-[9'],
+    [class*='text-[10'],
+    [class*='text-[11'],
+    [class*='text-[12'],
+    [class*='text-[13']
+  ) {
+  font-size: 18px;
+  line-height: 1.35;
+}
+.presentation-mode .caca-number {
+  font-size: 40px;
+  line-height: 1;
+}
+.presentation-mode main :is(button, a).bg-teal.text-white:not([data-presentation-primary]) {
+  background-color: white;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.presentation-mode
+  main
+  :is(button, a).bg-teal.text-white[aria-pressed='true']:not([data-presentation-primary]) {
+  box-shadow: inset 0 0 0 2px var(--color-teal);
+}
+.presentation-mode main [data-presentation-primary]:not(:disabled) {
+  background-color: #0d625a;
+  border-color: #0d625a;
+  color: white;
+}
+[data-reduce-motion] *,
+[data-reduce-motion] *::before,
+[data-reduce-motion] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (max-width: 430px) {
+  .worker-view :is(button, select, input:not([type='checkbox'], [type='radio']), a[href]) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+.figma-custom-code-fragment {
+  display: contents;
+}
+
+.figma-bypass-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 2147483647;
+  transform: translateY(-150%);
+  border-radius: 6px;
+  background: #111827;
+  color: #fff;
+  padding: 8px 12px;
+  font:
+    600 14px/1.2 system-ui,
+    sans-serif;
+  text-decoration: none;
+}
+
+.figma-bypass-link:focus {
+  transform: translateY(0);
+}

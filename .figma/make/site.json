@@ -1,0 +1,11 @@
+{
+  "title": "Hacktech - Encaixa",
+  "description": "Gerencie escalas de trabalho, revise preferências da equipe e publique jornadas pelo WhatsApp, com custos semanais e alterações claras para facilitar o planejamento.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
