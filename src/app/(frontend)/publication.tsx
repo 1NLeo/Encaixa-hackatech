@@ -49,7 +49,7 @@ import { Modal, SaveForm, WeekPicker, useWorkspace } from './workspace'
 import { perguntarCaca, type RespostaIA } from './ia-actions'
 import { PhoneField, TextoWhatsapp, contatosDaEquipe } from './phone-field'
 
-const primary = `${primaryButton} min-h-11!`
+const primary = `${primaryButton} min-h-11! disabled:bg-[#e4e7ec] disabled:text-[#344054] disabled:opacity-100`
 const secondary = `${secondaryButton} min-h-11!`
 
 const openReview = (r: Review) => ['pending', 'sent', 'reviewing'].includes(r.status)
@@ -492,194 +492,241 @@ export function Publication() {
         </div>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <section id="aviso-whatsapp" className={`${panel} scroll-mt-24 p-4 sm:p-5`}>
-          <SectionTitle
-            icon="whatsapp"
-            title="Aviso pelo WhatsApp"
-            subtitle="Escolha quem recebe o aviso de turnos novos ou alterados"
-          />
-          {!state?.people.length ? (
-            <div className="mt-4 rounded-2xl bg-[#f6f9fa] p-4 text-sm">
-              <p className="font-bold">Cadastre a equipe na tela Equipe.</p>
-              <Link href="/equipe" className={`${secondary} mt-3`}>
-                Ir para Equipe <Icon name="arrow" size={16} />
-              </Link>
-            </div>
-          ) : !changes.length ? (
-            <div className="mt-4 flex items-center gap-3 rounded-2xl bg-[#f6f9fa] p-4">
-              <Image
-                src="/encaixa-mascote.webp"
-                alt=""
-                width={405}
-                height={545}
-                className="h-16 w-auto shrink-0"
-              />
-              <p className="text-sm font-bold">
-                Ninguém teve o horário alterado nesta publicação. Não há aviso para enviar.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold">
-                  <input
-                    ref={selecionarTodos}
-                    type="checkbox"
-                    className="size-5 accent-[#137A73]"
-                    disabled={!comNumero.length}
-                    checked={comNumero.length > 0 && escolhidos.length === comNumero.length}
-                    onChange={(e) => {
-                      setConfirmar(false)
-                      setMarcados(e.target.checked ? comNumero.map((p) => p.key) : [])
-                    }}
-                  />
-                  Selecionar todos
-                </label>
-                <span className="text-xs font-bold text-muted" aria-live="polite">
-                  {escolhidos.length} de {changes.length}{' '}
-                  {changes.length === 1 ? 'selecionado' : 'selecionados'}
-                </span>
+        <section id="aviso-whatsapp" className={`${panel} flex scroll-mt-24 flex-col overflow-hidden`}>
+          <div className="p-4 sm:p-6">
+            <SectionTitle
+              icon="whatsapp"
+              title="Aviso pelo WhatsApp"
+              subtitle="Escolha quem recebe o aviso de turnos novos ou alterados"
+            />
+            {!state?.people.length ? (
+              <div className="mt-6 rounded-2xl bg-[#f4f6f8] p-4 text-sm">
+                <p className="font-bold">Cadastre a equipe na tela Equipe.</p>
+                <Link href="/equipe" className={`${secondary} mt-4`}>
+                  Ir para Equipe <Icon name="arrow" size={16} />
+                </Link>
               </div>
-              {changes.length > 6 && (
-                <Field label="Buscar pessoa" className="mt-2">
-                  <Input
-                    className="min-h-11!"
-                    type="search"
-                    value={busca}
-                    placeholder="Digite um nome"
-                    onChange={(e) => setBusca(e.target.value)}
-                  />
-                </Field>
-              )}
-              <ul
-                className="mt-2 max-h-[360px] divide-y divide-[#e8eef2] overflow-y-auto rounded-2xl border border-[#e8eef2]"
-                aria-label="Pessoas com horário alterado"
-              >
-                {filtrados.map((p) => {
-                  const numero = numeroDe(p.key)
-                  const temNumero = validPhone(numero)
-                  const enviadoAs = enviadosEm[`${resultKey}:${p.key}`]
-                  const ativo = selected?.key === p.key
-                  return (
-                    <li
-                      key={p.key}
-                      className={`flex flex-wrap items-center gap-3 px-3 py-2 ${ativo ? 'bg-[#eef6f2]' : ''}`}
-                    >
-                      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
-                        <span className="sr-only">Enviar aviso para {p.name}</span>
-                        <input
-                          type="checkbox"
-                          className="size-5 accent-[#137A73]"
-                          disabled={!temNumero}
-                          checked={temNumero && marcados.includes(p.key)}
-                          onChange={(e) => marcar(p.key, e.target.checked)}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left"
-                        aria-pressed={ativo}
-                        onClick={() => {
-                          setRecipient(p.key)
-                          setCopy('')
-                        }}
-                      >
-                        <span className="text-sm font-extrabold">{p.name}</span>
-                        <span className="text-xs text-muted">
-                          {p.changes.length} {p.changes.length === 1 ? 'mudança' : 'mudanças'} ·
-                          ver mensagem
-                        </span>
-                      </button>
-                      <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                        {enviadoAs && (
-                          <span className={`${tag} bg-[#e7f5f1] text-teal`}>Enviado ✓ às {enviadoAs}</span>
-                        )}
-                        {modoJurado ? (
-                          <span className="text-muted">Vai para o número do jurado</span>
-                        ) : editando === p.key ? null : temNumero ? (
-                          <>
-                            <span className="text-ink">{phoneMask(numero)}</span>
-                            <button
-                              type="button"
-                              className="min-h-11 px-2 text-teal underline"
-                              onClick={() => setEditando(p.key)}
-                            >
-                              Trocar<span className="sr-only"> o número de {p.name}</span>
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <span className="text-muted">Sem número ·</span>
-                            <button
-                              type="button"
-                              className="min-h-11 px-1 text-teal underline"
-                              onClick={() => setEditando(p.key)}
-                            >
-                              Adicionar<span className="sr-only"> número de {p.name}</span>
-                            </button>
-                          </>
-                        )}
-                      </div>
-                      {editando === p.key && !modoJurado && (
-                        <div className="flex w-full flex-wrap items-end gap-2 pb-2 pl-14">
-                          <PhoneField
-                            className="min-w-56 flex-1"
-                            label={`WhatsApp de ${primeiroNome(p.name)} (só neste envio)`}
-                            value={numeros[p.key] ?? numero}
-                            onChange={(n) => setNumeros((atual) => ({ ...atual, [p.key]: n }))}
-                            contatos={contatos}
-                            help="Para salvar de vez, edite a pessoa na tela Equipe."
-                          />
-                          <button
-                            type="button"
-                            className={secondary}
-                            onClick={() => {
-                              setEditando('')
-                              if (validPhone(numeros[p.key] ?? '')) marcar(p.key, true)
-                            }}
-                          >
-                            <Icon name="check" size={16} /> Pronto
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-              {!modoJurado && changes.some((p) => !validPhone(numeroDe(p.key))) && (
-                <p className="mt-2 text-xs text-muted">
-                  Quem está sem número não pode ser marcado.{' '}
-                  <Link href="/equipe" className="font-bold text-teal underline">
-                    Cadastrar números na Equipe
-                  </Link>
-                </p>
-              )}
-              <div className="my-5 rounded-2xl bg-[#e7ddd3] p-3">
-                <div className="mb-2 flex items-center gap-2 text-xs font-extrabold text-[#235948]">
-                  <Icon name="message" size={17} /> Prévia para {selected?.name ?? '—'}
-                  <span className={`${tag} ml-auto bg-white text-teal`}>
-                    {done && pub ? `Versão ${pub.version}` : 'Prévia'}
-                  </span>
-                </div>
-                <div className="ml-auto max-w-[92%] rounded-[16px_4px_16px_16px] bg-[#d9fdd3] px-4 py-3 shadow-[0_1px_2px_#1e2a4a1f]">
-                  <TextoWhatsapp texto={message || 'Nenhum turno novo ou alterado para avisar.'} />
-                </div>
-              </div>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className="size-5 accent-[#137A73]"
-                  checked={modoJurado}
-                  onChange={(e) => {
-                    setModoJurado(e.target.checked)
-                    setConfirmar(false)
-                  }}
+            ) : !changes.length ? (
+              <div className="mt-6 flex items-center gap-4 rounded-2xl bg-[#f4f6f8] p-4">
+                <Image
+                  src="/encaixa-mascote.webp"
+                  alt=""
+                  width={405}
+                  height={545}
+                  className="h-16 w-auto shrink-0"
                 />
-                Modo jurado: enviar todos os avisos para um número só
-              </label>
-              {modoJurado && (
-                <>
+                <p className="text-sm font-bold">
+                  Ninguém teve o horário alterado nesta publicação. Não há aviso para enviar.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="mt-6 overflow-hidden rounded-2xl border border-[#e8eef2]">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#e8eef2] bg-[#f8fafb] pr-4">
+                    <label className="flex min-h-11 cursor-pointer items-center text-sm font-bold">
+                      <span className="flex size-11 items-center justify-center">
+                        <input
+                          ref={selecionarTodos}
+                          type="checkbox"
+                          className="size-5 cursor-pointer accent-[#137A73]"
+                          disabled={!comNumero.length}
+                          checked={comNumero.length > 0 && escolhidos.length === comNumero.length}
+                          onChange={(e) => {
+                            setConfirmar(false)
+                            setMarcados(e.target.checked ? comNumero.map((p) => p.key) : [])
+                          }}
+                        />
+                      </span>
+                      Selecionar todos
+                    </label>
+                    <span className="text-xs font-bold text-muted" aria-live="polite">
+                      {escolhidos.length} de {changes.length}{' '}
+                      {changes.length === 1 ? 'selecionado' : 'selecionados'}
+                    </span>
+                  </div>
+                  {changes.length > 6 && (
+                    <div className="border-b border-[#e8eef2] p-2">
+                      <label className="sr-only" htmlFor="busca-aviso">
+                        Buscar pessoa
+                      </label>
+                      <Input
+                        id="busca-aviso"
+                        className="min-h-11!"
+                        type="search"
+                        value={busca}
+                        placeholder="Buscar pelo nome"
+                        onChange={(e) => setBusca(e.target.value)}
+                      />
+                    </div>
+                  )}
+                  <ul
+                    className="max-h-[360px] divide-y divide-[#e8eef2] overflow-y-auto"
+                    aria-label="Pessoas com horário alterado"
+                  >
+                    {filtrados.map((p) => {
+                      const numero = numeroDe(p.key)
+                      const temNumero = validPhone(numero)
+                      const enviadoAs = enviadosEm[`${resultKey}:${p.key}`]
+                      const ativo = selected?.key === p.key
+                      return (
+                        <li
+                          key={p.key}
+                          className={`flex flex-wrap items-center gap-2 border-l-[3px] py-2 pr-4 ${ativo ? 'border-l-[#137A73] bg-[#f4faf9]' : 'border-l-transparent'}`}
+                        >
+                          <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                            <span className="sr-only">Enviar aviso para {p.name}</span>
+                            <input
+                              type="checkbox"
+                              className="size-5 cursor-pointer accent-[#137A73] disabled:cursor-not-allowed"
+                              disabled={!temNumero}
+                              checked={temNumero && marcados.includes(p.key)}
+                              onChange={(e) => marcar(p.key, e.target.checked)}
+                            />
+                          </label>
+                          <Avatar name={p.name} color={state?.people.find((pessoa) => pessoa.key === p.key)?.color ?? 0} small />
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            <span className="text-sm font-extrabold">{p.name}</span>
+                            <span className="text-xs whitespace-nowrap text-muted">
+                              {p.changes.length} {p.changes.length === 1 ? 'mudança' : 'mudanças'} ·{' '}
+                              <button
+                                type="button"
+                                className="font-bold text-teal underline underline-offset-2"
+                                aria-pressed={ativo}
+                                onClick={() => {
+                                  setRecipient(p.key)
+                                  setCopy('')
+                                }}
+                              >
+                                Ver mensagem<span className="sr-only"> de {p.name}</span>
+                              </button>
+                            </span>
+                          </div>
+                          <div className="flex basis-full flex-wrap items-center gap-2 pl-[52px] sm:basis-auto sm:justify-end sm:pl-0">
+                            {enviadoAs && (
+                              <span className={`${tag} bg-[#e7f5f1] text-teal`}>
+                                <Icon name="check" size={12} /> Enviado às {enviadoAs}
+                              </span>
+                            )}
+                            {modoJurado ? (
+                              <span className={`${tag} bg-[#f4f6f8] text-[#475467]`}>
+                                Vai para o número do jurado
+                              </span>
+                            ) : editando === p.key ? null : temNumero ? (
+                              <>
+                                <span className={`${tag} bg-[#eef6f5] text-ink`}>
+                                  <Icon name="whatsapp" size={14} className="text-teal" />
+                                  {phoneMask(numero)}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="min-h-11 px-2 text-xs font-bold text-teal underline underline-offset-2"
+                                  onClick={() => setEditando(p.key)}
+                                >
+                                  Trocar<span className="sr-only"> o número de {p.name}</span>
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <span className={`${tag} bg-[#f2f4f7] text-[#475467]`}>
+                                  <Icon name="phoneOff" size={14} /> Sem número
+                                </span>
+                                <Link
+                                  href={`/equipe?editar=${encodeURIComponent(p.key)}`}
+                                  className={`${secondaryButton} min-h-9! px-3 text-xs`}
+                                >
+                                  <Icon name="plus" size={14} /> Adicionar número
+                                  <span className="sr-only"> de {p.name}</span>
+                                </Link>
+                              </>
+                            )}
+                          </div>
+                          {editando === p.key && !modoJurado && (
+                            <div className="flex w-full flex-wrap items-end gap-2 pb-2 pl-[52px]">
+                              <PhoneField
+                                className="min-w-56 flex-1"
+                                label={`WhatsApp de ${primeiroNome(p.name)} (só neste envio)`}
+                                value={numeros[p.key] ?? numero}
+                                onChange={(n) => setNumeros((atual) => ({ ...atual, [p.key]: n }))}
+                                contatos={contatos}
+                                help="Para salvar de vez, edite a pessoa na tela Equipe."
+                              />
+                              <button
+                                type="button"
+                                className={secondary}
+                                onClick={() => {
+                                  setEditando('')
+                                  if (validPhone(numeros[p.key] ?? '')) marcar(p.key, true)
+                                }}
+                              >
+                                <Icon name="check" size={16} /> Pronto
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+                {!modoJurado && changes.some((p) => !validPhone(numeroDe(p.key))) && (
+                  <p className="mt-2 flex items-start gap-2 text-xs text-[#475467]">
+                    <Icon name="info" size={16} className="mt-px shrink-0 text-teal" />
+                    Quem está sem número não pode ser marcado. Adicione o WhatsApp no cadastro da
+                    pessoa.
+                  </p>
+                )}
+                <div className="mt-6 rounded-2xl bg-[#f4f6f8] p-4">
+                  <p className="mb-2 flex items-center gap-2 text-xs font-bold text-muted">
+                    <Icon name="message" size={16} /> Prévia para {selected?.name ?? '—'}
+                    {done && pub ? ` · Versão ${pub.version}` : ' · Prévia'}
+                  </p>
+                  <div className="relative mr-auto max-w-[420px] rounded-[4px_16px_16px_16px] bg-white px-4 pt-3 pb-6 shadow-[0_1px_2px_#1e2a4a1f]">
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 -left-2 size-0 border-t-[10px] border-l-[10px] border-t-white border-l-transparent"
+                    />
+                    <TextoWhatsapp texto={message || 'Nenhum turno novo ou alterado para avisar.'} />
+                    <span className="absolute right-3 bottom-1.5 text-[11px] text-muted">
+                      {pub
+                        ? new Date(pub.at).toLocaleTimeString('pt-BR', {
+                            timeZone: 'America/Sao_Paulo',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : 'agora'}{' '}
+                      <span className="text-[#53bdeb]">✓✓</span>
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-6 flex min-h-11 items-start justify-between gap-4">
+                  <div>
+                    <p id="modo-jurado-rotulo" className="text-sm font-bold">
+                      Modo jurado
+                    </p>
+                    <p className="text-xs text-muted">
+                      Envia todos os avisos para um número só (demonstração).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={modoJurado}
+                    aria-labelledby="modo-jurado-rotulo"
+                    onClick={() => {
+                      setModoJurado(!modoJurado)
+                      setConfirmar(false)
+                    }}
+                    className="flex min-h-11 shrink-0 items-center"
+                  >
+                    <span
+                      className={`relative h-6 w-11 rounded-full transition-colors ${modoJurado ? 'bg-[#137A73]' : 'bg-[#c9d2da]'}`}
+                    >
+                      <span
+                        className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left] ${modoJurado ? 'left-[22px]' : 'left-0.5'}`}
+                      />
+                    </span>
+                  </button>
+                </div>
+                {modoJurado && (
                   <PhoneField
                     className="mt-2"
                     label="Número que recebe todos os avisos (com DDD)"
@@ -697,15 +744,19 @@ export function Publication() {
                     }
                     help="Cada aviso chega com o nome da pessoa. O número não é salvo."
                   />
-                </>
-              )}
+                )}
+              </>
+            )}
+          </div>
+          {(changes.length > 0 || !done) && (
+            <div className="mt-auto border-t border-[#e8eef2] bg-[#f8fafb] px-4 py-4 sm:px-6">
               {confirmar && escolhidos.length > 0 ? (
-                <div role="alertdialog" aria-label="Confirmar envio" className="mt-4 rounded-2xl border border-[#137A73] p-4">
+                <div role="alertdialog" aria-label="Confirmar envio">
                   <p className="text-sm font-bold">
                     Enviar o aviso para {labelList(escolhidos.map((p) => primeiroNome(p.name)))} pelo
                     WhatsApp?
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-2 flex flex-wrap gap-2">
                     <button
                       type="button"
                       className={primary}
@@ -720,7 +771,7 @@ export function Publication() {
                   </div>
                 </div>
               ) : (
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2">
                   {done && pub && (
                     <button
                       type="button"
@@ -760,17 +811,17 @@ export function Publication() {
                   Conecte o WhatsApp no menu lateral para enviar direto daqui.
                 </p>
               )}
-            </>
-          )}
-          {noticeResult?.key === resultKey && (
-            <p role="status" className="mt-2 text-sm font-bold">
-              {noticeResult.text}
-            </p>
-          )}
-          {copy && (
-            <p className="mt-2 text-xs font-bold text-teal" role="status">
-              {copy}
-            </p>
+              {noticeResult?.key === resultKey && (
+                <p role="status" className="mt-2 text-sm font-bold">
+                  {noticeResult.text}
+                </p>
+              )}
+              {copy && (
+                <p className="mt-2 text-xs font-bold text-teal" role="status">
+                  {copy}
+                </p>
+              )}
+            </div>
           )}
         </section>
         <section className={`${panel} p-4 sm:p-5`}>

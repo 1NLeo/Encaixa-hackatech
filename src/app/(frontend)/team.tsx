@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   cost,
   days,
@@ -73,6 +73,16 @@ export function Team() {
   const [edit, setEdit] = useState<Person | 'new' | null>(null)
   const [remove, setRemove] = useState<Person | null>(null)
   const [records, setRecords] = useState<string | null>(null)
+  const abriuDoLink = useRef(false)
+  useEffect(() => {
+    if (abriuDoLink.current || !state) return
+    const chave = new URLSearchParams(window.location.search).get('editar')
+    const alvo = chave ? state.people.find((pessoa) => pessoa.key === chave) : undefined
+    if (alvo) {
+      abriuDoLink.current = true
+      setEdit(alvo)
+    }
+  }, [state])
   const p = state?.people.find((p) => p.key === records)
   const people = state?.people ?? []
   const list = people.filter(

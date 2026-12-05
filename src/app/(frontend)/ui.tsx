@@ -76,6 +76,12 @@ const icons = {
       <path d="M12 11v5m0-8h.01" />
     </>
   ),
+  phoneOff: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 18h2M4 4l16 16" />
+    </>
+  ),
   edit: (
     <>
       <path d="m14 5 5 5M4 20l4-.8L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 5ZM13 20h8" />

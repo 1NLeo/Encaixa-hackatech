@@ -25,7 +25,15 @@ export const weeklyReport = [
   '',
   `_${encaixaSlogan}_`,
 ].join('\n')
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '')
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '')
+/** Só usa o link quando ele abre no celular de quem recebe: https e fora de localhost. */
+const linkPublico =
+  /^https:\/\//.test(siteUrl) && !/localhost|127\.0\.0\.1/.test(siteUrl) ? siteUrl : ''
+/** Nome da unidade como aparece para a equipe: sem o sufixo de demonstração. */
+export const nomeExibicao = (unit: string) => {
+  const nome = unit.replace(/\s*\(demonstra[çc][ãa]o\)\s*$/i, '').trim()
+  return nome === 'Restaurante Encaixa' ? 'Restaurante Vizinhança' : nome || unit
+}
 
 export function phoneDigits(value: string) {
   const digits = value.replace(/\D/g, '')
@@ -58,7 +66,7 @@ export function workerNotice(
   const mudancas =
     linhas.length > 10 ? [...linhas.slice(0, 8), `+ ${linhas.length - 8} mudanças no app`] : linhas
   return [
-    `*Encaixa · ${unit}* 🧩`,
+    `*Encaixa · ${nomeExibicao(unit)}* 🧩`,
     `Olá, *${person.name.split(' ')[0]}*! Sua escala de *${shortWeek(week)}* foi publicada.`,
     '',
     '📅 *O que mudou para você*',
@@ -66,7 +74,9 @@ export function workerNotice(
     '',
     `🌴 *Suas folgas:* ${folgas(person.shifts) || 'nenhuma nesta semana'}`,
     '',
-    `Algo não funciona para você? Peça revisão em *Minha Jornada*: ${siteUrl}/minha-jornada`,
+    linkPublico
+      ? `Algo não funciona para você? Peça revisão em *Minha Jornada*: ${linkPublico}/minha-jornada`
+      : 'Algo não funciona para você? Peça revisão pelo app Encaixa, em *Minha Jornada*.',
     '_Você não precisa explicar o motivo._',
   ].join('\n')
 }
@@ -213,7 +223,7 @@ export function relatorioSemanal(dados?: {
       : `${diferenca < 0 ? '−' : '+'}${money(Math.abs(diferenca))} em relação à base`
   return [
     '*Encaixa · Relatório da semana* 📊',
-    `${unidade} · ${shortWeek(semana)}`,
+    `${nomeExibicao(unidade)} · ${shortWeek(semana)}`,
     '',
     `✅ *Cenário publicado:* ${cenario}`,
     `👥 *Cobertura:* ${cobertura}`,
