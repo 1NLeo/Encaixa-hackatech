@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Encaixa WhatsApp</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f5f9; color: #1E2A4A; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 36rem; margin: 3rem auto; padding: 0 1rem; }
+    section { background: white; padding: 1.5rem; border-radius: 1rem; box-shadow: 0 4px 20px #1e2a4a15; }
+    h1 { margin: 0 0 1rem; }
+    #status { display: inline-block; padding: .35rem .7rem; border-radius: .5rem; background: #FFC93C; }
+    #qr { width: min(100%, 18rem); height: auto; }
+    label { display: block; margin: 1rem 0 .35rem; font-weight: 600; }
+    input, button { font: inherit; border-radius: .5rem; padding: .65rem .85rem; }
+    input { width: 100%; border: 1px solid #8090a8; color: inherit; }
+    button { margin-top: .75rem; background: #137A73; color: white; border: 0; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    #resultado { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <h1>Encaixa WhatsApp</h1>
+      <span id="status" role="status">Iniciando…</span>
+      <div id="pareamento" hidden>
+        <p>Abra Aparelhos conectados no WhatsApp e escaneie o QR code.</p>
+        <img id="qr" alt="QR code de conexão do WhatsApp">
+      </div>
+      <form id="teste">
+        <label for="numero">Número de destino com DDD</label>
+        <input id="numero" type="tel" autocomplete="off" placeholder="(61) 99999-8888" required>
+        <button id="enviar" disabled>Enviar mensagem de teste</button>
+      </form>
+      <button id="desconectar" type="button" disabled>Desconectar</button>
+      <p id="resultado" role="status"></p>
+    </section>
+  </main>
+  <script>
+    const campos = Object.fromEntries(
+      ['status', 'pareamento', 'qr', 'teste', 'numero', 'enviar', 'desconectar', 'resultado']
+        .map((id) => [id, document.getElementById(id)])
+    );
+    const rotulos = {
+      iniciando: 'Iniciando…',
+      aguardando_qr: 'Aguardando QR code',
+      conectado: 'Conectado',
+      desconectado: 'Desconectado',
+    };
+    let conectado = false;
+    let ocupado = false;
+
+    function atualizarBotoes() {
+      campos.enviar.disabled = campos.desconectar.disabled = ocupado || !conectado;
+    }
+
+    async function consultar(rota, opcoes) {
+      try {
+        const resposta = await fetch('/api/whatsapp/' + rota, { cache: 'no-store', ...opcoes });
+        const corpo = await resposta.json();
+        if (!resposta.ok) throw new Error(corpo.motivo || 'Falha na solicitação.');
+        return corpo;
+      } catch (erro) {
+        if (erro instanceof TypeError || erro instanceof SyntaxError) {
+          throw new Error('Não foi possível consultar o servidor.');
+        }
+        throw erro;
+      }
+    }
+
+    async function atualizar() {
+      try {
+        const dados = await consultar('qr');
+        conectado = dados.status === 'conectado';
+        campos.status.textContent = rotulos[dados.status] || 'Estado indisponível';
+        campos.pareamento.hidden = !dados.qrDataUrl;
+        if (dados.qrDataUrl) {
+          if (campos.qr.getAttribute('src') !== dados.qrDataUrl) campos.qr.src = dados.qrDataUrl;
+        } else {
+          campos.qr.removeAttribute('src');
+        }
+      } catch {
+        conectado = false;
+        campos.status.textContent = 'Servidor indisponível';
+        campos.pareamento.hidden = true;
+        campos.qr.removeAttribute('src');
+      } finally {
+        atualizarBotoes();
+        setTimeout(atualizar, 3000);
+      }
+    }
+
+    async function executar(rota, opcoes, sucesso) {
+      ocupado = true;
+      atualizarBotoes();
+      campos.resultado.textContent = 'Aguarde…';
+      try {
+        const dados = await consultar(rota, { method: 'POST', ...opcoes });
+        campos.resultado.textContent = dados.erros?.[0]?.motivo || sucesso;
+        if (rota === 'desconectar') conectado = false;
+      } catch (erro) {
+        campos.resultado.textContent = erro.message;
+      } finally {
+        ocupado = false;
+        atualizarBotoes();
+      }
+    }
+
+    campos.teste.addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      void executar('enviar', {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          numero: campos.numero.value,
+          mensagens: [{ nome: 'Teste', texto: 'Olá! Esta é uma mensagem de teste do Encaixa.' }],
+        }),
+      }, 'Mensagem de teste enviada.');
+    });
+    campos.desconectar.addEventListener('click', () => {
+      void executar('desconectar', {}, 'Sessão encerrada. Aguarde o novo QR code.');
+    });
+    void atualizar();
+  </script>
+</body>
+</html>
