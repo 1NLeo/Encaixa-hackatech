@@ -16,6 +16,8 @@ import {
 import {
   baseWeek,
   dateKey,
+  days,
+  longDays,
   weekLabel,
   type Exception,
   type Scenario,
@@ -27,9 +29,11 @@ import {
   Empty,
   Field,
   Icon,
+  Input,
   Select,
   Title,
   iconButton,
+  panel,
   primary,
   secondary,
   type IconName,
@@ -87,6 +91,7 @@ export function WorkspaceShell({
   const [exception, setException] = useState<Exception>()
   const [busy, startTransition] = useTransition()
   const [navOpen, setNavOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [presentation, setPresentation] = useState(false)
   const [profile, setProfile] = useState(false)
   const initialized = useRef(false)
@@ -270,6 +275,19 @@ export function WorkspaceShell({
                   )}
                 </Link>
               ))}
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                disabled={!state}
+                onClick={() => {
+                  setNavOpen(false)
+                  setSettingsOpen(true)
+                }}
+                className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-left text-[13px] font-bold text-[#c1d0df] transition-colors hover:bg-[#263f5c] hover:text-white disabled:opacity-50"
+              >
+                <Icon name="settings" size={18} />
+                <span>Configurações</span>
+              </button>
             </nav>
             <div className="mt-auto flex flex-col px-3.5 pb-5">
               <div className="mb-4 rounded-lg border border-[#3c5068] bg-[#203653] p-3">
@@ -428,6 +446,7 @@ export function WorkspaceShell({
             )}
           </main>
         </div>
+        {settingsOpen && state && <Settings unit={state} close={() => setSettingsOpen(false)} />}
         {presentation && (
           <PresentationBar state={state} close={() => togglePresentation(false)} notify={notify} />
         )}
@@ -597,5 +616,195 @@ export function SaveForm({
         </button>
       </div>
     </form>
+  )
+}
+
+function Settings({ unit, close }: { unit: Workspace; close: () => void }) {
+  const { mutate, busy } = useWorkspace()
+  const [tab, setTab] = useState<'unit' | 'demand' | 'whatsapp'>('unit')
+  return (
+    <Modal
+      title="Configurações"
+      subtitle="Defina as premissas comuns aos cenários."
+      close={close}
+      wide
+    >
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Seções de configurações">
+        <button
+          type="button"
+          aria-pressed={tab === 'unit'}
+          className={tab === 'unit' ? primary : secondary}
+          onClick={() => setTab('unit')}
+        >
+          Dados da unidade
+        </button>
+        <button
+          type="button"
+          aria-pressed={tab === 'demand'}
+          className={tab === 'demand' ? primary : secondary}
+          onClick={() => setTab('demand')}
+        >
+          Faixas de cobertura
+        </button>
+        <button
+          type="button"
+          aria-pressed={tab === 'whatsapp'}
+          className={tab === 'whatsapp' ? primary : secondary}
+          onClick={() => setTab('whatsapp')}
+        >
+          <Icon name="whatsapp" size={17} /> WhatsApp da empresa
+        </button>
+      </div>
+      {tab === 'whatsapp' ? (
+        <section aria-label="WhatsApp da empresa" className={`${panel} p-4 sm:p-5`}>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#0d625a] text-white">
+              <Icon name="whatsapp" size={25} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-base font-extrabold">WhatsApp da empresa</h3>
+              <p className="text-sm text-muted">Número da empresa: (61) 3000-0000</p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6f5ef] px-2.5 py-1 text-xs font-extrabold text-[#185744]">
+              <Icon name="check" size={14} /> Conectado · demonstração
+            </span>
+          </div>
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            No produto, o envio usa a API oficial do WhatsApp Business com modelos de mensagem
+            aprovados. Nesta demonstração, o envio abre o WhatsApp do celular com a mensagem pronta.
+          </p>
+          <h4 className="mt-5 text-sm font-extrabold">Modelos de mensagem</h4>
+          <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
+            {['Escala publicada', 'Sua escala mudou', 'Relatório da semana para a gestão'].map(
+              (model) => (
+                <li
+                  key={model}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm font-bold"
+                >
+                  <span>{model}</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#e6f5ef] px-2.5 py-1 text-xs font-extrabold text-[#185744]">
+                    <Icon name="check" size={13} /> Aprovado (simulado)
+                  </span>
+                </li>
+              ),
+            )}
+          </ul>
+        </section>
+      ) : tab === 'unit' ? (
+        <>
+          <SaveForm op="settings" success="Configuração da unidade atualizada.">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Nome da unidade">
+                <Input name="name" maxLength={70} defaultValue={unit.name} required />
+              </Field>
+              <Field label="Funções (separadas por vírgula)">
+                <Input name="roles" maxLength={350} defaultValue={unit.roles.join(', ')} required />
+              </Field>
+              <Field label="Abertura">
+                <Input name="open" type="time" defaultValue={unit.open} required />
+              </Field>
+              <Field label="Fechamento">
+                <Input name="close" type="time" defaultValue={unit.close} required />
+              </Field>
+              <Field label="Função do reforço (contratação simulada)">
+                <Input name="hireRole" maxLength={32} defaultValue={unit.hireRole} required />
+              </Field>
+              <Field label="Salário mensal do reforço (R$)">
+                <Input
+                  name="hirePay"
+                  type="number"
+                  min={0}
+                  step=".01"
+                  defaultValue={unit.hirePay ?? ''}
+                />
+              </Field>
+              <Field label="Orçamento semanal (R$)">
+                <Input
+                  name="budget"
+                  type="number"
+                  min={0}
+                  step=".01"
+                  defaultValue={unit.budget ?? ''}
+                />
+              </Field>
+            </div>
+          </SaveForm>
+          <div className="mt-4 border-t border-line pt-3">
+            <p className="mb-2 text-xs text-muted">
+              Use a versão bruta desta semana como modelo inicial das outras semanas.
+            </p>
+            <SaveForm
+              op="reference"
+              success="Semana de referência reutilizável atualizada."
+              label="Usar semana como referência"
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          <ul className="mb-4 max-h-48 divide-y divide-line overflow-y-auto">
+            {unit.demands.map((d, i) => (
+              <li
+                key={`${d.day}-${d.role}-${d.start}`}
+                className="flex items-center justify-between gap-2 py-1.5 text-xs"
+              >
+                <span>
+                  {days[d.day]} · {d.role} · {d.start}–{d.end} · mínimo {d.min} / meta {d.goal}
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Excluir faixa ${days[d.day]} ${d.role} ${d.start}`}
+                  className={iconButton}
+                  onClick={() => {
+                    const f = new FormData()
+                    f.set('op', 'demand')
+                    f.set('remove', String(i))
+                    mutate(f, 'Faixa removida.')
+                  }}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <SaveForm op="demand" success="Faixa de cobertura salva." label="Salvar faixa">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Field label="Dia">
+                <Select name="day" defaultValue="5">
+                  {longDays.map((d, i) => (
+                    <option key={d} value={i}>
+                      {d}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Função">
+                <Select name="role">
+                  {unit.roles.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Início">
+                <Input type="time" name="start" defaultValue="12:00" required />
+              </Field>
+              <Field label="Fim">
+                <Input type="time" name="end" defaultValue="14:00" required />
+              </Field>
+              <Field label="Mínimo">
+                <Input type="number" name="min" min={0} max={30} defaultValue={3} required />
+              </Field>
+              <Field label="Meta">
+                <Input type="number" name="goal" min={0} max={30} defaultValue={3} required />
+              </Field>
+            </div>
+            <p className="text-xs text-muted">
+              Salve com o mesmo dia, função e horário para atualizar uma faixa existente.
+            </p>
+          </SaveForm>
+        </>
+      )}
+    </Modal>
   )
 }
