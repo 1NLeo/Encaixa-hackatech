@@ -41,6 +41,8 @@ import {
 } from './ui'
 import { Modal, SaveForm, WeekPicker, useWorkspace } from './workspace'
 import { CacaCompare, CoverageDetail, WeekCoverage } from './caca'
+import { interpretarExcecao } from './ia-actions'
+import { descreverExcecao } from '@/lib/ia/recomendacao'
 
 const options: Record<Scenario, string> = {
   base: '5×2 bruto (com lacuna Sáb)',
@@ -68,16 +70,18 @@ function Stat({
   color: string
 }) {
   return (
-    <article className={`${panel} flex min-w-0 items-start gap-3 p-3.5 sm:p-4`}>
-      <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${color}`}>
-        <Icon name={icon} size={17} />
+    <article className={`${panel} flex min-w-0 flex-col gap-3 p-5 sm:p-6`}>
+      <span className="flex items-center gap-2">
+        <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${color}`}>
+          <Icon name={icon} size={16} />
+        </span>
+        <h2 className="text-sm font-bold text-muted">{label}</h2>
       </span>
       <div className="min-w-0">
-        <h2 className="text-[11px] font-bold text-muted lg:text-[12px]">{label}</h2>
-        <p className="mt-0.5 text-[20px] leading-tight font-extrabold tracking-[-0.05em] text-ink sm:text-[24px]">
+        <p className="caca-number text-[30px] leading-none font-extrabold tracking-[-0.04em] text-ink sm:text-[38px]">
           {value}
         </p>
-        <p className="mt-1 text-[10px] leading-snug font-semibold text-muted lg:text-[11px]">
+        <p className="mt-2 text-sm leading-snug text-muted">
           {note}
         </p>
       </div>
@@ -88,8 +92,9 @@ function Stat({
 export function Grade() {
   const { state, week, scenario, setScenario, exception, setException, ready } = useWorkspace()
   const [dialog, setDialog] = useState<
-    'compare' | 'coverage' | 'exception' | 'cost' | null
+    'compare' | 'coverage' | 'exception' | 'excecaoIa' | 'cost' | null
   >(null)
+  const [autoIa, setAutoIa] = useState(false)
   const [detailDay, setDetailDay] = useState<number | undefined>()
   const [detailTurn, setDetailTurn] = useState<number | undefined>()
   const [personDetail, setPersonDetail] = useState<string | null>(null)
@@ -105,7 +110,10 @@ export function Grade() {
   const selectedPerson = calc?.rows.find((row) => row.key === personDetail)
   const gap = calc?.cov.find((c) => c.target > 0)
   const need = gap?.segments.find((s) => gap.goal > s.count)
-  const close = () => setDialog(null)
+  const close = () => {
+    setDialog(null)
+    setAutoIa(false)
+  }
   const coverageDialog = (day?: number, turn?: number) => {
     setDetailDay(day)
     setDetailTurn(turn)
@@ -132,7 +140,7 @@ export function Grade() {
           141/2026)
         </p>
       )}
-      <section className="relative isolate mb-4 flex min-h-[172px] items-center overflow-hidden rounded-xl border border-[#cae8e1] bg-linear-to-r from-[#eefaf7] via-[#e1f5ef] to-[#cceee8] px-4 py-4 sm:px-6">
+      <section className="relative isolate mb-6 flex min-h-[180px] items-center overflow-hidden rounded-2xl bg-linear-to-r from-[#eefaf7] via-[#e1f5ef] to-[#cceee8] px-5 py-6 sm:px-8">
         <div
           className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-[42%] overflow-hidden"
           aria-hidden="true"
@@ -153,18 +161,16 @@ export function Grade() {
           preload
         />
         <div className="min-w-0 sm:max-w-[75%]">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#b9dfd5] bg-white/70 px-2.5 py-1 text-[9px] font-extrabold tracking-[0.12em] text-[#146b63] uppercase">
-            <Icon name="layers" size={12} /> Simulador de escalas
-          </span>
-          <h2 className="mt-1.5 text-[22px] leading-snug font-extrabold tracking-[-0.04em] text-ink sm:text-[26px]">
+          
+          <h2 className="text-[24px] leading-snug font-extrabold tracking-[-0.03em] text-ink sm:text-[30px]">
             Monte a escala que encaixa.
           </h2>
-          <p className="mt-0.5 text-[12px] font-semibold text-[#426b70] sm:text-[13px]">
+          <p className="mt-1 text-sm font-semibold text-[#3d6266] sm:text-base">
             Teste alternativas de 5×2 antes de comunicar a equipe.
           </p>
-          <div className="mt-3.5 flex flex-wrap items-end gap-2">
+          <div className="mt-5 flex flex-wrap items-end gap-2">
             <label className="grid gap-1">
-              <span className="text-[11px] font-bold text-ink">Cenário de escala</span>
+              <span className="text-xs font-bold text-ink">Cenário de escala</span>
               <span className="relative flex items-center">
                 <Icon
                   name="sliders"
@@ -174,7 +180,7 @@ export function Grade() {
                 <select
                   value={scenario}
                   onChange={(e) => setScenario(e.target.value as Scenario)}
-                  className="h-10 max-w-full appearance-none rounded-lg border border-[#a7d5cb] bg-white pr-8 pl-8 text-[12px] font-extrabold text-ink"
+                  className="h-11 max-w-full appearance-none rounded-xl border border-[#a7d5cb] bg-white pr-8 pl-8 text-sm font-extrabold text-ink"
                 >
                   {scenarios.map((s) => (
                     <option key={s} value={s}>
@@ -203,7 +209,7 @@ export function Grade() {
       </section>
       <section
         aria-label="Indicadores da semana"
-        className="mb-4 grid grid-cols-2 gap-2.5 xl:grid-cols-4 xl:gap-3"
+        className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4"
       >
         <Stat
           icon="pulse"
@@ -258,13 +264,13 @@ export function Grade() {
         (gap && need ? (
           <div
             role="status"
-            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#f2d995] bg-[#fff8e5] px-3.5 py-2.5 text-[#765008]"
+            className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fff4d4] px-5 py-3 text-ink"
           >
             <div className="flex items-center gap-2.5">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-[#ffedb5]">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#FFC93C]">
                 <Icon name="warning" size={16} />
               </span>
-              <p className="text-[12px]">
+              <p className="text-sm">
                 <strong className="font-extrabold">
                   Lacuna de cobertura {gap.day === 5 ? 'no sábado' : `· ${longDays[gap.day]}`}:
                 </strong>{' '}
@@ -274,7 +280,7 @@ export function Grade() {
             <button
               type="button"
               onClick={() => coverageDialog(gap.day, gap.start < '18:00' ? 0 : 1)}
-              className="flex items-center gap-1 rounded px-1 py-1 text-[12px] font-extrabold hover:underline"
+              className="flex min-h-11 items-center gap-1 rounded-xl px-3 text-sm font-extrabold hover:bg-[#ffe9a8]"
             >
               Ver lacuna <Icon name="arrow" size={14} />
             </button>
@@ -282,13 +288,13 @@ export function Grade() {
         ) : (
           <div
             role="status"
-            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#b6dfd1] bg-[#e9f8f1] px-3.5 py-2.5 text-[#226955]"
+            className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#e9f8f1] px-5 py-3 text-[#1d5e4c]"
           >
             <div className="flex items-center gap-2.5">
               <span className="flex size-7 items-center justify-center rounded-md bg-[#d2f0e2]">
                 <Icon name="check" size={16} />
               </span>
-              <p className="text-[12px] font-bold">
+              <p className="text-sm font-bold">
                 Mínimo operacional coberto.{' '}
                 {calc.target > 0
                   ? `Faltam ${hours(calc.target)}-pessoa para a meta.`
@@ -430,6 +436,11 @@ export function Grade() {
                       <span className="whitespace-nowrap text-[12px] font-extrabold tabular-nums">
                         {hours(total(row.shifts))}
                       </span>
+                      {total(row.shifts) > 42 && (
+                        <span className={`${tag} bg-[#FEE4E2] text-[#B42318]`}>
+                          <Icon name="warning" size={12} /> Acima de 42 h
+                        </span>
+                      )}
                       <button
                         type="button"
                         className={iconButton}
@@ -471,9 +482,15 @@ export function Grade() {
       </section>
       {state && (
         <div className="mt-4 flex flex-wrap gap-2">
+          <button className={secondary} onClick={() => setDialog('excecaoIa')}>
+            <Icon name="spark" size={16} className="text-[#b47809]" /> Simular com o Cacá (IA)
+          </button>
           <button className={secondary} onClick={() => setDialog('exception')}>
             <Icon name="flask" size={16} /> Simular exceção
           </button>
+          <Link href="/relatorio" className={secondary}>
+            <Icon name="copy" size={16} /> Baixar relatório (PDF)
+          </Link>
           {exception && (
             <button className={secondary} onClick={() => setException(undefined)}>
               <Icon name="close" size={16} /> Limpar teste
@@ -483,13 +500,8 @@ export function Grade() {
       )}
       {exception && (
         <p className="mt-2 text-xs font-bold text-[#875c12]">
-          Teste ativo:{' '}
-          {exception.type === 'absence'
-            ? 'ausência'
-            : exception.type === 'peak'
-              ? 'pico de demanda'
-              : 'feriado sem demanda'}
-          , {longDays[exception.day]}. O rascunho permanece intacto.
+          Teste ativo no gêmeo digital: {state ? descreverExcecao(state, exception) : ''}. O
+          rascunho permanece intacto.
         </p>
       )}
       {selectedPerson && calc && (
@@ -507,7 +519,17 @@ export function Grade() {
       {editing && state && (
         <ShiftEditor person={editing} unit={state} close={() => setEditing(null)} />
       )}
-      {dialog === 'compare' && state && <CacaCompare unit={state} close={close} />}
+      {dialog === 'compare' && state && <CacaCompare unit={state} close={close} autoIa={autoIa} />}
+      {dialog === 'excecaoIa' && state && (
+        <ExcecaoIA
+          close={close}
+          aplicar={(e) => {
+            setException(e)
+            setAutoIa(true)
+            setDialog('compare')
+          }}
+        />
+      )}
       {dialog === 'coverage' && calc && state && (
         <CoverageDetail
           cov={calc.cov}
@@ -736,6 +758,138 @@ function ShiftEditor({ person, unit, close }: { person: Row; unit: Workspace; cl
           {unit.open}–{unit.close}.
         </p>
       </SaveForm>
+    </Modal>
+  )
+}
+
+const comDia = (d: number) => `${d >= 5 ? 'no' : 'na'} ${longDays[d].toLowerCase()}`
+/** Sugestões montadas com a equipe e os dias reais da unidade aberta. */
+function sugestoesExcecao(unit: Workspace, week: string) {
+  const abertos = [1, 2, 3, 4, 5, 6, 0].filter(
+    (d) => !(unit.demo && d === 0) && (unit.demands.some((x) => x.day === d) || !unit.demands.length),
+  )
+  const lacuna = metrics(unit, week, 'base').cov.find((c) => c.minimum > 0)?.day
+  const diaFalta = lacuna ?? (abertos.includes(5) ? 5 : (abertos[0] ?? 5))
+  const pessoa = unit.people.find((p) => p.base[diaFalta]) ?? unit.people[0]
+  const pico = abertos.includes(4) ? 4 : (abertos[0] ?? 4)
+  const feriado = abertos.find((d) => d !== pico && d !== diaFalta) ?? pico
+  return [
+    pessoa ? `${pessoa.name.split(' ')[0]} vai faltar ${comDia(diaFalta)}` : '',
+    `Pico de movimento ${comDia(pico)}`,
+    `Feriado ${comDia(feriado)}`,
+  ].filter(Boolean)
+}
+function ExcecaoIA({ close, aplicar }: { close: () => void; aplicar: (e: Exception) => void }) {
+  const { week, state } = useWorkspace()
+  const sugestoes = state ? sugestoesExcecao(state, week) : []
+  const [texto, setTexto] = useState('')
+  const [pensando, setPensando] = useState(false)
+  const [resposta, setResposta] = useState<Awaited<ReturnType<typeof interpretarExcecao>> | null>(null)
+  async function interpretar(pedido = texto) {
+    if (!pedido.trim() || pensando) return
+    setTexto(pedido)
+    setPensando(true)
+    setResposta(null)
+    try {
+      setResposta(await interpretarExcecao(week, pedido))
+    } catch {
+      setResposta({ ok: false, motivo: 'Não consegui falar com o Cacá agora. Use "Simular exceção".' })
+    } finally {
+      setPensando(false)
+    }
+  }
+  return (
+    <Modal
+      title="Simular com o Cacá (IA)"
+      subtitle="Descreva o que vai acontecer. O Cacá entende e aplica no gêmeo digital, sem mexer no rascunho nem na publicação."
+      close={close}
+    >
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void interpretar()
+        }}
+      >
+        <Field label="O que vai acontecer?">
+          <Input
+            className="min-h-11!"
+            value={texto}
+            maxLength={240}
+            placeholder="Ex.: A Joana vai faltar no sábado"
+            onChange={(e) => {
+              setTexto(e.target.value)
+              setResposta(null)
+            }}
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2" aria-label="Sugestões">
+          {sugestoes.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="min-h-9 rounded-full border border-line bg-white px-3 text-xs font-bold text-ink hover:bg-[#f0f7f7]"
+              onClick={() => void interpretar(s)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+        {!resposta?.ok && (
+          <button type="submit" className={primary} disabled={pensando || !texto.trim()}>
+            <Icon name="spark" size={16} /> {pensando ? 'Entendendo…' : 'Interpretar'}
+          </button>
+        )}
+      </form>
+      <div aria-live="polite" className="mt-3">
+        {resposta && !resposta.ok && (
+          <div className="rounded-xl bg-[#FFC93C] px-3 py-2 text-sm font-bold text-[#1E2A4A]">
+            <p>{resposta.motivo}</p>
+            {resposta.opcoes?.length ? (
+              <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Escolher pessoa">
+                {resposta.opcoes.map((nome) => {
+                  const dia = longDays.findIndex((d) =>
+                    texto
+                      .normalize('NFD')
+                      .replace(/[̀-ͯ]/g, '')
+                      .toLowerCase()
+                      .includes(d.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()),
+                  )
+                  return (
+                    <button
+                      key={nome}
+                      type="button"
+                      className="min-h-9 rounded-full bg-white px-3 text-xs font-bold text-[#1E2A4A]"
+                      onClick={() =>
+                        void interpretar(`${nome.split(' ')[0]} vai faltar ${comDia(dia >= 0 ? dia : 5)}`)
+                      }
+                    >
+                      {nome}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+          </div>
+        )}
+        {resposta?.ok && (
+          <div className="rounded-2xl border border-[#137A73] p-4">
+            <p className="text-sm font-bold">{resposta.explicacao} Aplicar no gêmeo digital?</p>
+            <p className="mt-1 text-xs text-muted">
+              {resposta.fonte === 'ia' ? 'Interpretado pela IA.' : 'Interpretado pelo Encaixa.'} Os
+              cenários são recalculados pelo Encaixa.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className={primary} onClick={() => aplicar(resposta.exception)}>
+                <Icon name="check" size={16} /> Aplicar e comparar cenários
+              </button>
+              <button type="button" className={secondary} onClick={() => setResposta(null)}>
+                Reformular
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </Modal>
   )
 }

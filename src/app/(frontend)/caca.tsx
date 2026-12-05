@@ -20,6 +20,91 @@ import {
 } from '@/lib/jornada'
 import { Icon, SectionTitle, panel, primary, secondary, tag } from './ui'
 import { Modal, useWorkspace } from './workspace'
+import { useEffect, useState } from 'react'
+import { perguntarCaca, recomendarCaca, type RespostaIA } from './ia-actions'
+import {
+  coberturaPct,
+  nomesCenario,
+  recomendacaoFixa,
+  textoDiferenca,
+  tituloRegra,
+  type Recomendacao,
+} from '@/lib/ia/recomendacao'
+
+function RecomendacaoCaca({
+  rec,
+  unit,
+  week,
+  exception,
+  carregando,
+}: {
+  rec: Recomendacao
+  unit: Workspace
+  week: string
+  exception?: Parameters<typeof metrics>[3]
+  carregando: boolean
+}) {
+  const ref = metrics(unit, week, 'base', exception)
+  const m = metrics(unit, week, rec.cenario, exception)
+  const dif = m.totalCost !== null && ref.totalCost !== null ? m.totalCost - ref.totalCost : null
+  const antes = coberturaPct(ref)
+  const depois = coberturaPct(m)
+  return (
+    <section
+      aria-live="polite"
+      aria-busy={carregando}
+      className="rounded-2xl border border-[#e8eef2] bg-white p-4 shadow-[0_1px_2px_#1e2a4a0a] sm:p-5"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs font-bold tracking-wide text-muted uppercase">O Cacá recomenda</p>
+        <span className={`${tag} ${rec.fonte === 'ia' ? 'bg-[#fff4d4] text-ink' : 'bg-[#f2f4f7] text-[#475467]'}`}>
+          <Icon name="spark" size={12} />
+          {carregando ? 'Analisando…' : rec.fonte === 'ia' ? 'IA · baseado na simulação' : 'Cálculo do Encaixa'}
+        </span>
+      </div>
+      <h3 className="mt-1 text-xl font-extrabold tracking-[-0.01em] text-ink">{nomesCenario[rec.cenario]}</h3>
+      <p className="mt-1 text-sm text-ink">{rec.resumo}</p>
+      <ul className="mt-3 space-y-1.5">
+        {rec.motivos.map((motivo) => (
+          <li key={motivo} className="flex items-start gap-2 text-sm text-ink">
+            <Icon name="check" size={16} className="mt-0.5 shrink-0 text-teal" />
+            {motivo}
+          </li>
+        ))}
+      </ul>
+      <dl className="mt-4 grid grid-cols-3 gap-2">
+        {[
+          ['Custo', textoDiferenca(dif)],
+          ['Pessoas afetadas', String(m.affected)],
+          ['Cobertura', antes === null || depois === null ? 'sem meta' : antes === depois ? `${depois}%` : `${antes}% → ${depois}%`],
+        ].map(([rotulo, valor]) => (
+          <div key={rotulo} className="rounded-xl bg-[#f4f6f8] px-3 py-2">
+            <dt className="text-[11px] font-bold text-muted">{rotulo}</dt>
+            <dd className="caca-number text-base font-extrabold text-ink">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      {rec.atencao && (
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#FFC93C] px-3 py-2 text-sm font-bold text-[#1E2A4A]">
+          <Icon name="warning" size={16} className="mt-0.5 shrink-0" />
+          {rec.atencao}
+        </p>
+      )}
+      {rec.regras.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Regras usadas">
+          {rec.regras.map((r) => (
+            <li key={r}>
+              <span title={tituloRegra(r)} className={`${tag} cursor-help bg-[#e7f5f1] text-teal`}>
+                {r}
+                <span className="sr-only">: {tituloRegra(r)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 type Entry = ReturnType<typeof metrics>['cov'][number]
 const deficit = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} h-pessoa`
@@ -85,7 +170,7 @@ export function WeekCoverage({
                 <th scope="row" className="py-3 pl-4 text-xs font-extrabold">
                   {turn}
                   <span className="mt-1 block whitespace-nowrap text-[10px] font-semibold text-muted">
-                    {t === 0 ? '11h–15h' : '18h–23h'}
+                    {t === 0 ? '11h–15h' : '18h–22h'}
                   </span>
                 </th>
                 {days.map((_, d) => {
@@ -151,9 +236,8 @@ export function WeekCoverage({
                           })}
                         </button>
                       ) : (
-                        <span className="flex items-center justify-center gap-1 py-5 text-[11px] font-bold text-muted">
-                          <Icon name={d === 0 ? 'lock' : 'info'} size={12} />
-                          {d === 0 ? 'Fechado' : 'Sem demanda'}
+                        <span className="flex items-center justify-center gap-1 py-5 text-xs text-[#8a9aab]">
+                          {d === 0 ? (<><Icon name="lock" size={12} /> Fechado</>) : (<><span aria-hidden="true">—</span><span className="sr-only">Sem demanda</span></>)}
                         </span>
                       )}
                     </td>
@@ -271,14 +355,53 @@ function rate(cov: Entry[], turn: number) {
 }
 const changeTime = (s: Shift | null) => (s ? plainTime(s.start) : 'folga')
 const titles = ['Referência', 'A · Reorganizar a equipe', 'B · Contratar 1 pessoa']
-export function CacaCompare({ unit, close }: { unit: Workspace; close: () => void }) {
+export function CacaCompare({
+  unit,
+  close,
+  autoIa = false,
+}: {
+  unit: Workspace
+  close: () => void
+  autoIa?: boolean
+}) {
   const { week, setScenario, setPublicationChoice, exception } = useWorkspace()
   const comparisons = scenarios.map((s) => metrics(unit, week, s, exception))
-  const [base, reorg, hire] = comparisons
-  const saving =
-    reorg.totalCost != null && hire.totalCost != null ? hire.totalCost - reorg.totalCost : null
-  const recommend = reorg.target === 0 && saving != null && saving > 0
+  const base = comparisons[0]
+  const [recIa, setRecIa] = useState<Recomendacao | null>(null)
+  const [recomendando, setRecomendando] = useState(false)
+  const rec = recIa ?? recomendacaoFixa(unit, week, exception)
+  async function recomendar() {
+    if (recomendando) return
+    setRecomendando(true)
+    try {
+      const r = await recomendarCaca(week, exception)
+      if (r) setRecIa(r)
+    } catch {
+      // segue com o cálculo do Encaixa
+    } finally {
+      setRecomendando(false)
+    }
+  }
+  useEffect(() => {
+    if (autoIa) void recomendar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoIa])
   const rafa = unit.people.find((p) => p.key === 'rafa')
+  const [ia, setIa] = useState<RespostaIA | null>(null)
+  const [pensando, setPensando] = useState(false)
+  const [pergunta, setPergunta] = useState('')
+  async function perguntar(modo: 'simulador' | 'pergunta') {
+    if (pensando) return
+    setPensando(true)
+    try {
+      const r = await perguntarCaca(week, modo, pergunta)
+      setIa(r.relatorio ? r : null)
+    } catch {
+      setIa(null)
+    } finally {
+      setPensando(false)
+    }
+  }
   return (
     <Modal
       title="Uma semana, dois cenários"
@@ -286,22 +409,85 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
       close={close}
       expanded
     >
-      <div className="grid items-start gap-4 lg:grid-cols-[145px_minmax(0,1fr)]">
-        <div className="space-y-3">
-          <div className="flex items-center gap-3 rounded-xl border border-[#d7eae5] bg-[#edf8f4] p-3 lg:flex-col">
+      <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-2xl bg-[#edf8f4] p-4 lg:flex-col lg:items-center">
             <Image
               src="/encaixa-mascote.webp"
               width={405}
               height={545}
               alt="Cacá, mascote do Encaixa"
-              className="h-[82px] w-auto shrink-0 lg:h-[136px]"
+              className="h-[82px] w-auto shrink-0 lg:h-[130px]"
             />
-            <p className="rounded-lg bg-white p-2.5 text-sm leading-snug font-bold text-ink">
-              Testei dois caminhos para o sábado. Veja o que muda.
-            </p>
+            <div className="w-full space-y-3">
+              <div
+                aria-live="polite"
+                className="rounded-xl bg-white p-3 text-sm leading-relaxed font-bold text-ink shadow-[0_1px_3px_#1e2a4a14]"
+              >
+                {pensando || recomendando ? (
+                  'Estou analisando a simulação…'
+                ) : ia ? (
+                  <>
+                    <span className={`${tag} mb-2 bg-[#fff4d4] text-ink`}>
+                      <Icon name="spark" size={12} /> IA · baseado na simulação
+                    </span>
+                    <span className="block font-semibold">{ia.relatorio}</span>
+                    {ia.regras.length > 0 && (
+                      <span className="mt-2 flex flex-wrap gap-1">
+                        {ia.regras.map((r) => (
+                          <span key={r} className={`${tag} bg-[#e7f5f1] px-2 py-0.5 text-teal`}>
+                            {r}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  'Testei os cenários com os mesmos números. Minha recomendação está ao lado.'
+                )}
+              </div>
+              <button
+                type="button"
+                className={`${secondary} min-h-11 w-full`}
+                disabled={pensando || recomendando}
+                onClick={() => {
+                  setIa(null)
+                  void recomendar()
+                }}
+              >
+                <Icon name="spark" size={15} className="text-[#b47809]" /> Perguntar ao Cacá (IA)
+              </button>
+              <form
+                className="flex gap-1.5"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (pergunta.trim()) void perguntar('pergunta')
+                }}
+              >
+                <label className="sr-only" htmlFor="pergunta-caca">
+                  Pergunte ao Cacá
+                </label>
+                <input
+                  id="pergunta-caca"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-white px-3 text-sm"
+                  placeholder="Pergunte ao Cacá…"
+                  maxLength={300}
+                  value={pergunta}
+                  onChange={(e) => setPergunta(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  aria-label="Enviar pergunta"
+                  className={`${primary} min-h-11 px-3`}
+                  disabled={pensando || !pergunta.trim()}
+                >
+                  <Icon name="send" size={16} />
+                </button>
+              </form>
+            </div>
           </div>
           {rafa?.windows.length ? (
-            <div className="rounded-xl border border-line p-3 text-xs leading-snug">
+            <div className="rounded-2xl bg-[#f5f8fa] p-4 text-xs leading-snug">
               <p className="mb-2 font-extrabold">{rafa.name}</p>
               <ul className="space-y-2 text-muted">
                 {rafa.windows
@@ -322,20 +508,30 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
             </div>
           ) : null}
         </div>
+        <div className="min-w-0 space-y-4">
+        <RecomendacaoCaca
+          rec={rec}
+          unit={unit}
+          week={week}
+          exception={exception}
+          carregando={recomendando}
+        />
         <div className="grid items-stretch gap-3 md:grid-cols-3">
           {scenarios.map((s, i) => {
             const m = comparisons[i]
             const delta =
               m.totalCost == null || base.totalCost == null ? null : m.totalCost - base.totalCost
-            const changes = changesBetween(m.rows, base.rows)
+            const changes = changesBetween(m.rows.filter((r) => !r.simulated), base.rows)
+            const reforco = m.rows.find((r) => r.simulated)
+            const turnoReforco = reforco?.shifts.find(Boolean)
             const valid = m.rows.every((r) => !rowError(r, r.shifts, week, unit, true))
             return (
               <article
                 key={s}
-                className={`flex min-w-0 flex-col rounded-xl border-2 bg-white p-3.5 ${i === 1 && recommend ? 'border-[#FFC93C] shadow-[0_4px_14px_#d09a2b1c]' : 'border-line'}`}
+                className={`flex min-w-0 flex-col rounded-2xl bg-white p-5 ${rec.cenario === s ? 'ring-2 ring-[#FFC93C] shadow-[0_8px_24px_#d09a2b24]' : 'ring-1 ring-line'}`}
               >
                 <div className="min-h-[64px]">
-                  {i === 1 && recommend && (
+                  {rec.cenario === s && (
                     <span className={`${tag} mb-1.5 bg-[#FFC93C] text-ink`}>
                       <Icon name="spark" size={12} /> Recomendado pelo Cacá
                     </span>
@@ -378,7 +574,7 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                     )}
                   </CompareStep>
                   <CompareStep n={2} title="Custo semanal">
-                    <p className="caca-number text-[21px] leading-tight font-extrabold tracking-tight">
+                    <p className="caca-number text-[28px] leading-tight font-extrabold tracking-tight">
                       {m.totalCost == null ? 'Pendente' : moneyShort(m.totalCost)}
                     </p>
                     <p className="text-[11px] text-muted">
@@ -411,15 +607,25 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                               .join(' · ')}
                       </p>
                     ))}
-                    {i === 2 && (
-                      <p className="mt-1 text-[11px] font-bold text-teal">1 vaga criada</p>
+                    {reforco && (
+                      <p className="mt-1 text-[11px] font-bold text-teal">
+                        Reforço:{' '}
+                        {reforco.shifts
+                          .flatMap((s, d) => (s ? [longDays[d].toLowerCase()] : []))
+                          .join(' e ')}
+                        {turnoReforco
+                          ? `, ${plainTime(turnoReforco.start)} às ${plainTime(turnoReforco.end)}`
+                          : ''}
+                      </p>
                     )}
                   </CompareStep>
                 </div>
                 <div className="mt-3 mb-2 space-y-1.5 text-[11px] font-bold text-muted">
                   <p className="flex items-center gap-1.5">
                     <Icon name="heart" size={14} />
-                    {m.prefs} de {m.prefCount} preferências atendidas
+                    {m.prefCount
+                      ? `${m.prefs} de ${m.prefCount} preferências atendidas`
+                      : 'Sem preferências registradas'}
                   </p>
                   <p className="flex items-center gap-1.5">
                     <Icon name={valid ? 'check' : 'warning'} size={14} />
@@ -428,12 +634,6 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                       : 'Revise a carga horária ou as folgas'}
                   </p>
                 </div>
-                {i === 1 && recommend && (
-                  <p className="mb-2 rounded-lg bg-[#fff5d8] p-2 text-[11px] leading-snug font-bold text-ink">
-                    A equipe atual cobre a semana mudando {m.affected} horários. São{' '}
-                    {moneyShort(saving!)} a menos por semana do que contratar.
-                  </p>
-                )}
                 <details className="mb-3 rounded-md px-0.5 text-[11px]">
                   <summary className="font-extrabold text-teal underline">Como calculamos?</summary>
                   <p className="mt-1.5 text-muted">
@@ -452,8 +652,8 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
                 <div className="mt-auto">
                   <Link
                     href="/publicacao"
-                    className={`${i === 1 ? primary : secondary} w-full`}
-                    data-presentation-primary={i === 1 || undefined}
+                    className={`${rec.cenario === s ? primary : secondary} w-full`}
+                    data-presentation-primary={rec.cenario === s || undefined}
                     onClick={() => {
                       setScenario(s)
                       setPublicationChoice(s)
@@ -466,6 +666,7 @@ export function CacaCompare({ unit, close }: { unit: Workspace; close: () => voi
               </article>
             )
           })}
+        </div>
         </div>
       </div>
     </Modal>
@@ -482,12 +683,9 @@ function CompareStep({
   children: React.ReactNode
 }) {
   return (
-    <div className="grid min-h-[84px] grid-cols-[29px_minmax(0,1fr)] gap-2 rounded-lg bg-[#f4f7fa] p-2.5">
-      <span className="text-[32px] leading-none font-extrabold tabular-nums text-ink">{n}</span>
-      <div>
-        <h4 className="mb-1 text-[12px] font-extrabold text-ink">{title}</h4>
-        {children}
-      </div>
+    <div className="border-t border-line pt-3" data-step={n}>
+      <h4 className="mb-1.5 text-xs font-bold tracking-wide text-muted uppercase">{title}</h4>
+      {children}
     </div>
   )
 }

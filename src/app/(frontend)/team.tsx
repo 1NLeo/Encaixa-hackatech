@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   cost,
   days,
@@ -27,6 +27,33 @@ import {
   tag,
 } from './ui'
 import { Modal, SaveForm, useWorkspace } from './workspace'
+import { PhoneField, contatosDaEquipe } from './phone-field'
+import { validPhone } from '@/lib/whatsapp'
+
+function WhatsappInput({ unit, person }: { unit: Workspace; person?: Person }) {
+  const [numero, setNumero] = useState(person?.whatsapp ?? '')
+  const outros = contatosDaEquipe(unit.people.filter((p) => p.key !== person?.key))
+  const dono = numero.length >= 10 ? outros.find((c) => c.numero === numero) : undefined
+  return (
+    <PhoneField
+      label="WhatsApp (com DDD)"
+      name="whatsapp"
+      value={numero}
+      onChange={setNumero}
+      contatos={outros}
+      help={
+        dono
+          ? `Atenção: este número já está no cadastro de ${dono.nome}.`
+          : "Opcional. Usado só para avisar mudanças na escala."
+      }
+      error={
+        numero && numero.length >= 10 && !validPhone(numero)
+          ? 'Número inválido: use DDD + 9 + 8 dígitos, por exemplo (61) 99999-9999.'
+          : undefined
+      }
+    />
+  )
+}
 
 const recordNames = {
   preference: 'Prefere',
@@ -46,6 +73,16 @@ export function Team() {
   const [edit, setEdit] = useState<Person | 'new' | null>(null)
   const [remove, setRemove] = useState<Person | null>(null)
   const [records, setRecords] = useState<string | null>(null)
+  const abriuDoLink = useRef(false)
+  useEffect(() => {
+    if (abriuDoLink.current || !state) return
+    const chave = new URLSearchParams(window.location.search).get('editar')
+    const alvo = chave ? state.people.find((pessoa) => pessoa.key === chave) : undefined
+    if (alvo) {
+      abriuDoLink.current = true
+      setEdit(alvo)
+    }
+  }, [state])
   const p = state?.people.find((p) => p.key === records)
   const people = state?.people ?? []
   const list = people.filter(
@@ -72,22 +109,22 @@ export function Team() {
           <Icon name="plus" size={17} /> Adicionar funcionário
         </button>
       </Title>
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className={`${panel} p-4`}>
+      <div className="mb-6 grid gap-4 sm:grid-cols-3 [&_h2]:text-[32px] [&_h2]:leading-none [&_p]:mt-2">
+        <div className={`${panel} p-6`}>
           <SectionTitle
             icon="users"
             title={String(people.length).padStart(2, '0')}
             subtitle="Profissionais ativos"
           />
         </div>
-        <div className={`${panel} p-4`}>
+        <div className={`${panel} p-6`}>
           <SectionTitle
             icon="clock"
             title={`${people.reduce((n, p) => n + p.hours, 0)}h`}
             subtitle="Jornada contratual semanal"
           />
         </div>
-        <div className={`${panel} p-4`}>
+        <div className={`${panel} p-6`}>
           <SectionTitle
             icon="wallet"
             title={state ? teamCost : '—'}
@@ -173,6 +210,12 @@ export function Team() {
                       <td className="px-3 py-3 text-muted">{labelList(p.skills)}</td>
                       <td className="px-3 py-3">
                         <span className={`${tag} bg-[#eaf4f3] text-teal`}>5×2 · {p.hours}h</span>
+                        <span
+                          className={`mt-1.5 flex items-center gap-1 text-xs font-bold ${p.whatsapp ? 'text-teal' : 'text-muted'}`}
+                        >
+                          <Icon name="whatsapp" size={14} />
+                          {p.whatsapp ? 'Com WhatsApp' : 'Sem número'}
+                        </span>
                       </td>
                       <td className="px-3 py-3">
                         <button
@@ -347,6 +390,7 @@ function PersonEditor({
             required
           />
         </Field>
+        <WhatsappInput unit={unit} person={person} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Função principal">
             <Select name="role" defaultValue={person?.role ?? unit.roles[0]}>
