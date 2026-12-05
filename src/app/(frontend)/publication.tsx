@@ -106,10 +106,9 @@ export function Publication() {
     state && calc
       ? !calc.rows.length
         ? 'Adicione profissionais na tela Equipe.'
-        : calc.minimum > 0
-          ? 'Cubra o mínimo de cada turno antes de publicar.'
-          : calc.rows.map((r) => rowError(r, r.shifts, week, state, true)).find(Boolean)
+        : calc.rows.map((r) => rowError(r, r.shifts, week, state, true)).find(Boolean)
       : undefined
+  const coverageGaps = calc?.cov.filter((entry) => entry.minimum > 0) ?? []
   const valid = validPhone(phone)
   const needsPhoneFix = phoneTouched && !valid
   const link = done ? whatsappLink(phone, message) : ''
@@ -228,6 +227,24 @@ export function Publication() {
           <Icon name="close" size={16} />
           {error}
         </p>
+      )}
+      {!same && coverageGaps.length > 0 && (
+        <div
+          role="status"
+          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+        >
+          <p className="flex items-center gap-2 font-extrabold">
+            <Icon name="warning" size={16} /> Há faixas abaixo da cobertura mínima. Você pode publicar a escala.
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {coverageGaps.map((entry, index) => (
+              <li key={index}>
+                {longDays[entry.day]}, {entry.start}–{entry.end} · {entry.role} · mínimo de{' '}
+                {entry.min}, menor cobertura de {entry.floor}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <section className={`${panel} p-4 sm:p-5`}>
@@ -431,6 +448,11 @@ export function Publication() {
             success="Grade publicada. Os avisos estão prontos."
             label="Confirmar publicação"
           >
+            {coverageGaps.length > 0 && (
+              <p className="rounded-lg bg-amber-50 p-3 text-sm font-bold text-amber-950">
+                Esta versão será publicada com horários abaixo da cobertura mínima.
+              </p>
+            )}
             <p className="text-sm font-extrabold">
               {changes.length === 1
                 ? '1 pessoa será avisada.'

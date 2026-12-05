@@ -479,10 +479,7 @@ function apply(unit: Workspace, form: FormData) {
     }
     case 'publish': {
       const calc = metrics(unit, week, mode)
-      check(
-        calc.rows.length && calc.minimum <= 0,
-        'Cubra o mínimo de cada turno e confira se há pessoas na escala antes de publicar.',
-      )
+      check(calc.rows.length, 'Adicione profissionais na tela Equipe antes de publicar.')
       for (const row of calc.rows) {
         const invalid = rowError(row, row.shifts, week, unit, true)
         check(!invalid, invalid ?? '')
