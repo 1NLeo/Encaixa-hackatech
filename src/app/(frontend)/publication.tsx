@@ -232,7 +232,7 @@ export function Publication() {
         <WeekPicker />
       </Title>
       {done && pub && (
-        <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="mb-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <section
             role="status"
             className="relative flex items-center gap-5 overflow-hidden rounded-2xl bg-[#e9f8f3] p-6"
@@ -322,7 +322,7 @@ export function Publication() {
                 </label>
                 <textarea
                   id="relatorio-ia"
-                  className={`${inputClass} min-h-40 leading-relaxed`}
+                  className={`${inputClass} min-h-64 leading-relaxed`}
                   value={iaAtual.relatorio}
                   onChange={(e) => setIa({ ...iaAtual, relatorio: e.target.value })}
                 />

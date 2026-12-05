@@ -47,7 +47,11 @@ export function contextoSemana(unit: Workspace, week: string) {
   const afetados = pub ? changesBetween(pub.rows, pub.previous) : []
   if (pub) {
     linhas.push(`Cenário publicado: ${nomesCenario[pub.scenario]}, versão ${pub.version}.`)
-    for (const p of afetados)
+    if (!pub.previous.length)
+      linhas.push(
+        `É a primeira publicação da semana: toda a equipe (${afetados.map((p) => p.name).join(', ')}) recebe a escala completa. As mudanças de rotina em relação à referência são as do cenário publicado acima.`,
+      )
+    else for (const p of afetados)
       linhas.push(
         `${p.name}: ` +
           p.changes
