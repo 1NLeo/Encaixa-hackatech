@@ -2,6 +2,11 @@ const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode');
 const terminal = require('qrcode-terminal');
 const { setTimeout: esperar } = require('node:timers/promises');
+const os = require('node:os');
+const path = require('node:path');
+
+const pastaSessao = process.env.WHATSAPP_SESSAO_DIR ||
+  path.join(process.env.LOCALAPPDATA || os.homedir(), 'encaixa-whatsapp', '.wwebjs_auth');
 
 const motivoDesconectado = 'WhatsApp não conectado. Escaneie o QR code.';
 let status = 'iniciando';
@@ -40,7 +45,8 @@ function reagendar(atual, limparSessao = false) {
 async function iniciar() {
   atualizarStatus('iniciando');
   const atual = new Client({
-    authStrategy: new LocalAuth({ clientId: 'encaixa' }),
+    // A sessão fica fora do OneDrive: a sincronização trava os arquivos do Chrome (EBUSY) e derruba o login.
+    authStrategy: new LocalAuth({ clientId: 'encaixa', dataPath: pastaSessao }),
     puppeteer: { headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] },
   });
   client = atual;

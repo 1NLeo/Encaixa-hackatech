@@ -20,8 +20,18 @@ app.use((req, res, next) => {
   if (req.path.startsWith('/api/whatsapp/')) res.set('Cache-Control', 'no-store');
   next();
 });
+// Aceita a lista do .env e qualquer preview da Vercel (https://*.vercel.app).
+const origemPermitida = (origem, pronto) => {
+  if (!origem || origens.includes(origem)) return pronto(null, true);
+  try {
+    const url = new URL(origem);
+    return pronto(null, url.protocol === 'https:' && url.hostname.endsWith('.vercel.app'));
+  } catch {
+    return pronto(null, false);
+  }
+};
 app.use(cors({
-  origin: origens,
+  origin: origemPermitida,
   methods: ['GET', 'POST', 'OPTIONS'],
   allowedHeaders: ['Content-Type'],
   preflightContinue: true,
