@@ -436,6 +436,11 @@ export function Grade() {
                       <span className="whitespace-nowrap text-[12px] font-extrabold tabular-nums">
                         {hours(total(row.shifts))}
                       </span>
+                      {total(row.shifts) > 42 && (
+                        <span className={`${tag} bg-[#FEE4E2] text-[#B42318]`}>
+                          <Icon name="warning" size={12} /> Acima de 42 h
+                        </span>
+                      )}
                       <button
                         type="button"
                         className={iconButton}

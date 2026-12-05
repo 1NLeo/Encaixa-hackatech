@@ -170,7 +170,7 @@ export function WeekCoverage({
                 <th scope="row" className="py-3 pl-4 text-xs font-extrabold">
                   {turn}
                   <span className="mt-1 block whitespace-nowrap text-[10px] font-semibold text-muted">
-                    {t === 0 ? '11h–15h' : '18h–23h'}
+                    {t === 0 ? '11h–15h' : '18h–22h'}
                   </span>
                 </th>
                 {days.map((_, d) => {
@@ -521,7 +521,9 @@ export function CacaCompare({
             const m = comparisons[i]
             const delta =
               m.totalCost == null || base.totalCost == null ? null : m.totalCost - base.totalCost
-            const changes = changesBetween(m.rows, base.rows)
+            const changes = changesBetween(m.rows.filter((r) => !r.simulated), base.rows)
+            const reforco = m.rows.find((r) => r.simulated)
+            const turnoReforco = reforco?.shifts.find(Boolean)
             const valid = m.rows.every((r) => !rowError(r, r.shifts, week, unit, true))
             return (
               <article
@@ -605,8 +607,16 @@ export function CacaCompare({
                               .join(' · ')}
                       </p>
                     ))}
-                    {i === 2 && (
-                      <p className="mt-1 text-[11px] font-bold text-teal">1 vaga criada</p>
+                    {reforco && (
+                      <p className="mt-1 text-[11px] font-bold text-teal">
+                        Reforço:{' '}
+                        {reforco.shifts
+                          .flatMap((s, d) => (s ? [longDays[d].toLowerCase()] : []))
+                          .join(' e ')}
+                        {turnoReforco
+                          ? `, ${plainTime(turnoReforco.start)} às ${plainTime(turnoReforco.end)}`
+                          : ''}
+                      </p>
                     )}
                   </CompareStep>
                 </div>
