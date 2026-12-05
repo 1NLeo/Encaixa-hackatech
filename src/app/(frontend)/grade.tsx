@@ -758,7 +758,7 @@ function ShiftEditor({ person, unit, close }: { person: Row; unit: Workspace; cl
 }
 
 const sugestoesExcecao = [
-  'A Joana vai faltar no sábado',
+  'A Bia vai faltar no sábado',
   'Pico de movimento na sexta',
   'Feriado na quinta',
 ]

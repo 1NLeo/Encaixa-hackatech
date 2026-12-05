@@ -81,7 +81,13 @@ const limparExcecao = (unit: Workspace, e?: Exception): Exception | undefined =>
 }
 
 const frase = (v: unknown, max: number) =>
-  typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : ''
+  typeof v === 'string'
+    ? v
+        .replace(/\s*\[[A-Z0-9.]+\]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, max)
+    : ''
 
 /** O Cacá recomenda um cenário: o gêmeo digital calcula, a IA escolhe e explica em tópicos. */
 export async function recomendarCaca(week: string, excecao?: Exception): Promise<Recomendacao | null> {
