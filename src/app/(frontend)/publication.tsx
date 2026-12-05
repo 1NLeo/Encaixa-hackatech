@@ -81,7 +81,7 @@ export function Publication() {
   const [copy, setCopy] = useState('')
   const calc = state ? metrics(state, week, mode) : null
   const pub = state ? latest(state, week) : undefined
-  const compare = calc && state ? (pub?.rows ?? metrics(state, week, 'base').rows) : []
+  const compare = pub?.rows ?? []
   const same = !!(
     pub &&
     calc &&
@@ -251,7 +251,7 @@ export function Publication() {
           <SectionTitle
             icon="whatsapp"
             title="Aviso pelo WhatsApp"
-            subtitle="Avise só quem teve o horário alterado"
+            subtitle="Avise quem recebeu turnos novos ou alterados"
           />
           <p className="mt-4 text-sm font-bold">
             Quem será avisado:{' '}
@@ -288,8 +288,7 @@ export function Publication() {
               </span>
             </div>
             <p className="m-3 rounded-[3px_12px_12px_12px] bg-white px-3 py-3 text-[13px] leading-relaxed text-ink shadow-sm">
-              {message ||
-                'Nenhum aviso individual para este cenário. Escolha o 5×2 reorganizado para ver os avisos da demo.'}
+              {message || 'Nenhum turno novo ou alterado para avisar.'}
             </p>
           </div>
           <Field label="Número de WhatsApp para o aviso (com DDD)">
@@ -323,13 +322,7 @@ export function Publication() {
                 className={primary}
                 data-presentation-primary
                 disabled={!calc || busy || !!error || same}
-                onClick={() => {
-                  if (phone && !valid) {
-                    setPhoneTouched(true)
-                    return
-                  }
-                  setModal('publish')
-                }}
+                onClick={() => setModal('publish')}
               >
                 <Icon name="check" size={16} /> Aprovar e publicar
               </button>

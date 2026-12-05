@@ -38,7 +38,7 @@ export function workerNotice(
     if (before && after && before.start !== after.start)
       return `${when}, entrada às ${plainTime(after.start)} (antes era ${plainTime(before.start)})`
     if (!after) return `${when}, agora é folga`
-    if (!before) return `${when}, novo turno às ${plainTime(after.start)}`
+    if (!before) return `${when}, novo turno ${shiftTime(after)}`
     return `${when}, turno ${shiftTime(after)} (antes ${shiftTime(before)})`
   })
   return `Olá, ${person.name.split(' ')[0]}! Aqui é o Encaixa, do ${unit}. Sua escala de ${shortWeek(week)} foi publicada. O que mudou: ${changes.join('; ')}. Suas folgas: ${folgas(person.shifts) || 'nenhuma nesta semana'}. Se algo não funcionar para você, peça revisão pelo app.`

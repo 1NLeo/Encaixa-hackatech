@@ -496,9 +496,8 @@ export const latest = (unit: Workspace, week: string) =>
 export function changesBetween(rows: Published['rows'], previous: Published['rows']) {
   return rows.flatMap((row) => {
     const old = previous.find((p) => p.key === row.key)
-    if (!old) return []
     const changes = row.shifts.flatMap((after, day) => {
-      const before = old.shifts[day]
+      const before = old?.shifts[day] ?? null
       return sameShift(before, after) ? [] : [{ day, before, after }]
     })
     return changes.length ? [{ ...row, changes }] : []

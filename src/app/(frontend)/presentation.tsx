@@ -37,11 +37,11 @@ export function PresentationBar({
     if (!state) return ''
     const pub = latest(state, baseWeek)
     const changes =
-      pub && pub.previous.length
+      pub
         ? changesBetween(pub.rows, pub.previous)
         : changesBetween(
             rowsFor(state, baseWeek, 'reorganized').rows,
-            pub?.rows ?? rowsFor(state, baseWeek, 'base').rows,
+            rowsFor(state, baseWeek, 'base').rows,
           )
     const person = changes.find((p) => p.key === 'rafa') ?? changes[0]
     return person ? workerNotice(person, baseWeek, state.name) : ''
