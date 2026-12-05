@@ -1,5 +1,6 @@
 import React from 'react'
 import type { Metadata } from 'next'
+import { connection } from 'next/server'
 import Script from 'next/script'
 import { BodyCustomCode, renderHeadCustomCode } from '@/lib/make-custom-code'
 import { makeSiteSettings, sanitizeHtmlAttribute } from '@/lib/make-site-settings'
@@ -35,6 +36,7 @@ export const metadata: Metadata = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  await connection()
   const example = await getDemoWorkspace()
   const language = sanitizeHtmlAttribute(makeSiteSettings.language) || 'pt-BR'
   const customScripts = makeSiteSettings.customScripts

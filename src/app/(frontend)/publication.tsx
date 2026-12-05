@@ -95,7 +95,7 @@ export function Publication() {
       ),
     )
   )
-  const done = !!(same && pub && pub.version > 1)
+  const done = same && !!pub
   const changes =
     done && pub ? changesBetween(pub.rows, pub.previous) : changesBetween(calc?.rows ?? [], compare)
   const selected = changes.find((r) => r.key === recipient) ?? changes[0]
