@@ -210,15 +210,16 @@ export function Avatar({
     </span>
   )
 }
-export const panel = 'rounded-xl border border-line bg-white shadow-[0_2px_4px_#172c4e04]'
+export const panel =
+  'rounded-2xl border border-[#e8eef2] bg-white shadow-[0_1px_2px_#1e2a4a0a,0_6px_20px_#1e2a4a08]'
 export const button =
-  'inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-[13px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45'
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45'
 export const primary = `${button} bg-teal text-white hover:bg-[#086c65]`
 export const secondary = `${button} border border-line bg-white text-ink hover:bg-[#f0f7f7]`
 export const iconButton =
   'inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-[#e8f5f3] hover:text-teal'
 export const inputClass =
-  'min-h-10 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink'
+  'min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2 text-sm text-ink'
 export const tag =
   'inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold'
 
@@ -254,12 +255,12 @@ export function Title({
   children?: ReactNode
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 className="text-[30px] leading-[1.14] font-extrabold tracking-[-0.045em] text-ink sm:text-[36px]">
           {title}
         </h1>
-        <p className="mt-1.5 text-[14px] text-muted">{subtitle}</p>
+        <p className="mt-2 text-base text-muted">{subtitle}</p>
       </div>
       {children}
     </div>
@@ -277,13 +278,13 @@ export function SectionTitle({
   return (
     <div className="flex items-center gap-3">
       {icon && (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#e7f5f1] text-teal">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#e7f5f1] text-teal">
           <Icon name={icon} />
         </span>
       )}
       <div>
-        <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-ink">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
+        <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
       </div>
     </div>
   )

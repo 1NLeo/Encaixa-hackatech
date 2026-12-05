@@ -48,6 +48,7 @@ import {
   tag,
 } from './ui'
 import { Modal, SaveForm, WeekPicker, useWorkspace } from './workspace'
+import { perguntarCaca, type RespostaIA } from './ia-actions'
 
 const primary = `${primaryButton} min-h-11!`
 const secondary = `${secondaryButton} min-h-11!`
@@ -92,6 +93,8 @@ export function Publication() {
   const [noticeResult, setNoticeResult] = useState<{ key: string; text: string }>()
   const [reportResult, setReportResult] = useState<{ key: string; text: string }>()
   const [copyText, setCopyText] = useState('')
+  const [ia, setIa] = useState<(RespostaIA & { key: string }) | null>(null)
+  const [gerando, setGerando] = useState(false)
   useEffect(() => {
     const destino = getDestinoWhatsapp()
     setPhone(destino)
@@ -156,7 +159,26 @@ export function Publication() {
           })
         })()
       : ''
-  const reportLink = whatsappLink(reportPhone, relatorio)
+  const iaAtual = ia?.key === resultKey ? ia : null
+  const textoRelatorio = iaAtual?.relatorio || relatorio
+  const reportLink = whatsappLink(reportPhone, textoRelatorio)
+  async function gerarIa() {
+    if (gerando) return
+    setGerando(true)
+    try {
+      const r = await perguntarCaca(week, 'relatorio')
+      setIa({ ...r, key: resultKey, relatorio: r.relatorio || relatorio })
+      notify(
+        r.fonte === 'ia'
+          ? 'Relatório gerado pelo Cacá. Revise antes de enviar.'
+          : 'IA indisponível agora. Usei o relatório padrão.',
+      )
+    } catch {
+      notify('IA indisponível agora. Usei o relatório padrão.')
+    } finally {
+      setGerando(false)
+    }
+  }
 
   async function send(tipo: 'notice' | 'report') {
     const numero = tipo === 'notice' ? phone : reportPhone
@@ -164,7 +186,7 @@ export function Publication() {
     const mensagens =
       tipo === 'notice'
         ? changes.map((p) => ({ nome: p.name, texto: workerNotice(p, week, state.name) }))
-        : [{ nome: 'Relatório', texto: relatorio }]
+        : [{ nome: 'Relatório', texto: textoRelatorio }]
     if (!mensagens.length) return
     const setResultado = tipo === 'notice' ? setNoticeResult : setReportResult
     inFlight.current = true
@@ -210,103 +232,151 @@ export function Publication() {
         <WeekPicker />
       </Title>
       {done && pub && (
-        <section
-          role="status"
-          className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-[#b5e1d4] bg-[#e9f8f3] p-4 sm:px-5"
-        >
-          <div className="relative shrink-0 px-3">
-            <Icon name="spark" size={24} className="absolute top-0 right-0 text-[#b47809]" />
-            <Icon name="spark" size={16} className="absolute top-8 -left-0.5 text-teal" />
+        <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+          <section
+            role="status"
+            className="relative flex items-center gap-5 overflow-hidden rounded-2xl bg-[#e9f8f3] p-6"
+          >
             <Image
               src="/encaixa-mascote.webp"
               alt="Cacá comemorando a publicação"
               width={405}
               height={545}
-              className="h-[100px] w-auto"
+              className="h-[120px] w-auto shrink-0"
             />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 text-sm font-extrabold text-teal">
-              <Icon name="check" size={17} /> Versão {pub.version} · publicada por {pub.by} às{' '}
-              {new Date(pub.at).toLocaleTimeString('pt-BR', {
-                timeZone: 'America/Sao_Paulo',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </p>
-            <h2 className="mt-1 text-xl leading-tight font-extrabold">{encaixaSlogan}</h2>
-            <p className="mt-1 text-xs text-muted">A grade já está em Minha Jornada.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/minha-jornada" className={secondary}>
-              Ver Minha Jornada <Icon name="arrow" size={16} />
-            </Link>
-            {link ? (
-              <a
-                className={primary}
-                data-presentation-primary
-                href={link}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => notify(whatsappOpened)}
-              >
-                <Icon name="whatsapp" size={18} /> Abrir WhatsApp <Icon name="arrowUp" size={14} />
-              </a>
-            ) : (
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 text-sm font-bold text-teal">
+                <Icon name="check" size={17} /> Versão {pub.version} publicada às{' '}
+                {new Date(pub.at).toLocaleTimeString('pt-BR', {
+                  timeZone: 'America/Sao_Paulo',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
+              <h2 className="mt-2 text-2xl leading-tight font-extrabold tracking-[-0.02em]">
+                {encaixaSlogan}
+              </h2>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link href="/minha-jornada" className={secondary}>
+                  Ver Minha Jornada <Icon name="arrow" size={16} />
+                </Link>
+                {link ? (
+                  <a
+                    className={secondary}
+                    href={link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => notify(whatsappOpened)}
+                  >
+                    <Icon name="whatsapp" size={18} /> Abrir WhatsApp{' '}
+                    <Icon name="arrowUp" size={14} />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className={secondary}
+                    disabled={!message}
+                    onClick={focusPhone}
+                  >
+                    <Icon name="whatsapp" size={18} /> Abrir WhatsApp
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+          <section className={`${panel} p-6`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold tracking-[-0.02em]">Relatório da semana</h2>
+                <p className="mt-1 text-sm text-muted">
+                  O Cacá resume a escala publicada para o dono, pelo WhatsApp.
+                </p>
+              </div>
               <button
                 type="button"
-                className={primary}
-                data-presentation-primary
-                disabled={!message}
-                onClick={focusPhone}
+                className={secondary}
+                disabled={gerando}
+                onClick={gerarIa}
               >
-                <Icon name="whatsapp" size={18} /> Abrir WhatsApp
+                <Icon name="spark" size={16} className="text-[#b47809]" />
+                {gerando ? 'O Cacá está analisando a semana…' : 'Gerar com o Cacá (IA)'}
               </button>
+            </div>
+            {iaAtual && (
+              <div className="mt-4">
+                <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                  <span className={`${tag} bg-[#fff4d4] text-ink`}>
+                    <Icon name="spark" size={13} />
+                    {iaAtual.fonte === 'ia'
+                      ? 'Gerado por IA · revise antes de enviar'
+                      : 'Relatório padrão (IA indisponível)'}
+                  </span>
+                  {iaAtual.regras.map((r) => (
+                    <span key={r} className={`${tag} bg-[#e7f5f1] text-teal`}>
+                      {r}
+                    </span>
+                  ))}
+                </div>
+                <label className="sr-only" htmlFor="relatorio-ia">
+                  Prévia do relatório
+                </label>
+                <textarea
+                  id="relatorio-ia"
+                  className={`${inputClass} min-h-40 leading-relaxed`}
+                  value={iaAtual.relatorio}
+                  onChange={(e) => setIa({ ...iaAtual, relatorio: e.target.value })}
+                />
+              </div>
             )}
-          </div>
-          <div className="w-full space-y-2 border-t border-[#b5e1d4] pt-3">
-            <h3 className="text-sm font-extrabold">Enviar relatório por WhatsApp</h3>
-            <Field label="Número que recebe o relatório (com DDD)">
-              <Input
-                className="min-h-11!"
-                type="tel"
-                value={phoneMask(reportPhone)}
-                placeholder={phoneExample}
-                onChange={(e) => setReportPhone(phoneDigits(e.target.value))}
-              />
-            </Field>
-            <div className="flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap items-end gap-2">
+              <Field label="Número que recebe o relatório (com DDD)" className="min-w-56 flex-1">
+                <Input
+                  className="min-h-11!"
+                  type="tel"
+                  value={phoneMask(reportPhone)}
+                  placeholder={phoneExample}
+                  onChange={(e) => setReportPhone(phoneDigits(e.target.value))}
+                />
+              </Field>
               <button
                 type="button"
                 className={primary}
+                data-presentation-primary
                 disabled={!conectado || !reportLink || !!sending}
                 onClick={() => send('report')}
               >
+                <Icon name="whatsapp" size={18} />
                 {sending === 'report' ? 'Enviando…' : 'Enviar relatório'}
               </button>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
               {reportLink && (
                 <a
-                  className={secondary}
+                  className={`${secondary} border-0 px-2 text-teal`}
                   href={reportLink}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Abrir WhatsApp
+                  Abrir no WhatsApp
                 </a>
               )}
-              <button type="button" className={secondary} onClick={() => copiar(relatorio)}>
-                Copiar mensagem
+              <button
+                type="button"
+                className={`${secondary} border-0 px-2 text-teal`}
+                onClick={() => copiar(textoRelatorio)}
+              >
+                <Icon name="copy" size={15} /> Copiar mensagem
               </button>
             </div>
             {reportResult?.key === resultKey && (
-              <p role="status" className="text-sm font-bold">
+              <p role="status" className="mt-2 text-sm font-bold">
                 {reportResult.text}
               </p>
             )}
-          </div>
-        </section>
+          </section>
+        </div>
       )}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#c7e6df] bg-[#e8f7f2] px-4 py-3.5 sm:px-5">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e8eef2] bg-white px-5 py-4 sm:px-6">
         <SectionTitle
           icon="layers"
           title={done ? 'Grade atual publicada' : 'Próxima publicação'}
@@ -403,14 +473,14 @@ export function Publication() {
               </button>
             ))}
           </div>
-          <div className="my-4 overflow-hidden rounded-xl border border-[#d5e8df] bg-[#f1f7f2]">
-            <div className="flex items-center gap-2 border-b border-[#d9e9e1] bg-[#e7f3ed] px-3 py-2.5 text-xs font-extrabold text-[#235948]">
+          <div className="my-5 rounded-2xl bg-[#eef6f2] p-4">
+            <div className="mb-3 flex items-center gap-2 text-xs font-extrabold text-[#235948]">
               <Icon name="message" size={17} /> Prévia da mensagem{' '}
               <span className={`${tag} ml-auto bg-white text-teal`}>
                 {done && pub ? `Versão ${pub.version}` : 'Prévia'}
               </span>
             </div>
-            <p className="m-3 rounded-[3px_12px_12px_12px] bg-white px-3 py-3 text-[13px] leading-relaxed text-ink shadow-sm">
+            <p className="rounded-[4px_16px_16px_16px] bg-white px-4 py-3 text-sm leading-relaxed text-ink shadow-[0_1px_2px_#1e2a4a14]">
               {message || 'Nenhum turno novo ou alterado para avisar.'}
             </p>
           </div>
@@ -505,7 +575,7 @@ export function Publication() {
               />
             )}
             {reviews.map((r) => (
-              <article key={r.key} className="rounded-xl border border-line p-3.5">
+              <article key={r.key} className="rounded-2xl bg-[#f5f8fa] p-4">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Avatar
                     name={r.name}

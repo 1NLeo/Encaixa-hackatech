@@ -311,7 +311,7 @@ export function WorkspaceShell({
                 preload
               />
             </Link>
-            <div className="mx-3.5 mb-7 flex min-w-0 items-center gap-2.5 rounded-lg border border-[#39506b] bg-[#213854] px-2.5 py-2.5">
+            <div className="mx-3.5 mb-7 flex min-w-0 items-center gap-2.5 rounded-xl bg-[#213854] px-3 py-3">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[#354c67] text-[#c8dae7]">
                 <Icon name="building" size={17} />
               </span>
@@ -356,12 +356,32 @@ export function WorkspaceShell({
               </button>
             </nav>
             <div className="mt-auto flex flex-col px-3.5 pb-5">
-              <div className="mb-4 rounded-lg border border-[#3c5068] bg-[#203653] p-3">
-                <p className="flex items-center gap-2 text-xs font-extrabold">
-                  <Icon name="spark" size={16} className="text-[#ffc94d]" /> Modo demonstração
-                </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#c0cfe0]">
-                  Explore com dados fictícios.
+              <Link
+                href="/whatsapp"
+                aria-live="polite"
+                className={`mb-2 flex min-h-11 items-center gap-2 rounded-xl px-3 text-xs font-extrabold ${conexao.cor}`}
+              >
+                <Icon name={conexao.icone} size={16} /> {conexao.texto}
+              </Link>
+              <button
+                type="button"
+                className="mb-2 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#4a6584] px-1 text-xs font-extrabold text-white hover:bg-[#263f5c]"
+                onClick={() => togglePresentation(true)}
+              >
+                <Icon name="spark" size={14} className="text-[#ffc94d]" /> Modo apresentação
+              </button>
+              <details className="group mb-4 rounded-xl bg-[#203653] text-white">
+                <summary className="flex min-h-11 list-none items-center gap-2 rounded-xl px-3 text-xs font-extrabold [&::-webkit-details-marker]:hidden">
+                  <Icon name="settings" size={15} className="text-[#ffc94d]" /> Ajustes da demonstração
+                  <Icon
+                    name="chevronDown"
+                    size={14}
+                    className="ml-auto transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <div className="px-3 pb-3">
+                <p className="text-[11px] leading-relaxed text-[#c0cfe0]">
+                  Dados fictícios, só para demonstração.
                 </p>
                 <form onSubmit={salvarServidor} className="my-3 space-y-2">
                   <Field label="Servidor do WhatsApp">
@@ -373,17 +393,10 @@ export function WorkspaceShell({
                       onChange={(e) => setUrlServidor(e.target.value)}
                     />
                   </Field>
-                  <button type="submit" className={`${primary} min-h-11!`}>
+                  <button type="submit" className={`${primary} min-h-11! w-full`}>
                     Salvar servidor
                   </button>
                 </form>
-                <Link
-                  href="/whatsapp"
-                  aria-live="polite"
-                  className={`flex min-h-11 items-center gap-2 rounded-lg px-2 text-xs font-extrabold ${conexao.cor}`}
-                >
-                  <Icon name={conexao.icone} size={16} /> {conexao.texto}
-                </Link>
                 <div role="group" aria-label="Tamanho do texto" className="mt-3">
                   <p className="mb-1 text-[11px] font-bold">Tamanho do texto</p>
                   <div className="flex gap-1">
@@ -420,20 +433,14 @@ export function WorkspaceShell({
                 </label>
                 <button
                   type="button"
-                  className="mt-1 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md bg-[#FFC93C] px-1 text-xs font-extrabold text-ink hover:bg-[#ffe18b]"
-                  onClick={() => togglePresentation(true)}
-                >
-                  <Icon name="spark" size={14} /> Modo apresentação
-                </button>
-                <button
-                  type="button"
-                  className="mt-1 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md border border-[#63809d] text-xs font-extrabold hover:bg-[#36516e]"
+                  className="mt-2 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[#63809d] text-xs font-extrabold hover:bg-[#36516e]"
                   onClick={resetDemo}
                   disabled={busy}
                 >
                   <Icon name="reset" size={14} /> Reiniciar demo
                 </button>
-              </div>
+                </div>
+              </details>
               <div className="flex items-center gap-2.5 border-t border-[#38516d] px-1 pt-4">
                 <Avatar name={state?.demo?.manager ?? 'Lorete'} color={0} small />
                 <div>
@@ -448,7 +455,7 @@ export function WorkspaceShell({
           className={`min-w-0 ${presentation ? 'min-h-0 flex-1 overflow-y-auto' : 'md:ml-[232px]'}`}
         >
           <header
-            className={`flex h-[62px] items-center justify-between gap-3 border-b border-line bg-white px-4 sm:px-7 lg:px-8 ${presentation ? 'sticky top-0 z-10' : ''}`}
+            className={`flex h-[64px] items-center justify-between gap-3 border-b border-[#e8eef2] bg-white/80 px-4 backdrop-blur sm:px-8 lg:px-10 ${presentation ? 'sticky top-0 z-10' : ''}`}
           >
             {presentation ? (
               <Field label="Tela da apresentação" className="flex-row! items-center gap-2">
@@ -518,7 +525,7 @@ export function WorkspaceShell({
           <main
             id="conteudo"
             tabIndex={-1}
-            className="mx-auto max-w-[1650px] px-4 pt-6 pb-8 sm:px-7 lg:px-8 lg:pt-7"
+            className="mx-auto max-w-[1440px] px-4 pt-8 pb-12 sm:px-8 lg:px-10 lg:pt-10"
           >
             {loadError ? (
               <>

@@ -68,16 +68,18 @@ function Stat({
   color: string
 }) {
   return (
-    <article className={`${panel} flex min-w-0 items-start gap-3 p-3.5 sm:p-4`}>
-      <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${color}`}>
-        <Icon name={icon} size={17} />
+    <article className={`${panel} flex min-w-0 flex-col gap-3 p-5 sm:p-6`}>
+      <span className="flex items-center gap-2">
+        <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${color}`}>
+          <Icon name={icon} size={16} />
+        </span>
+        <h2 className="text-sm font-bold text-muted">{label}</h2>
       </span>
       <div className="min-w-0">
-        <h2 className="text-[11px] font-bold text-muted lg:text-[12px]">{label}</h2>
-        <p className="mt-0.5 text-[20px] leading-tight font-extrabold tracking-[-0.05em] text-ink sm:text-[24px]">
+        <p className="caca-number text-[30px] leading-none font-extrabold tracking-[-0.04em] text-ink sm:text-[38px]">
           {value}
         </p>
-        <p className="mt-1 text-[10px] leading-snug font-semibold text-muted lg:text-[11px]">
+        <p className="mt-2 text-sm leading-snug text-muted">
           {note}
         </p>
       </div>
@@ -132,7 +134,7 @@ export function Grade() {
           141/2026)
         </p>
       )}
-      <section className="relative isolate mb-4 flex min-h-[172px] items-center overflow-hidden rounded-xl border border-[#cae8e1] bg-linear-to-r from-[#eefaf7] via-[#e1f5ef] to-[#cceee8] px-4 py-4 sm:px-6">
+      <section className="relative isolate mb-6 flex min-h-[180px] items-center overflow-hidden rounded-2xl bg-linear-to-r from-[#eefaf7] via-[#e1f5ef] to-[#cceee8] px-5 py-6 sm:px-8">
         <div
           className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-[42%] overflow-hidden"
           aria-hidden="true"
@@ -153,18 +155,16 @@ export function Grade() {
           preload
         />
         <div className="min-w-0 sm:max-w-[75%]">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#b9dfd5] bg-white/70 px-2.5 py-1 text-[9px] font-extrabold tracking-[0.12em] text-[#146b63] uppercase">
-            <Icon name="layers" size={12} /> Simulador de escalas
-          </span>
-          <h2 className="mt-1.5 text-[22px] leading-snug font-extrabold tracking-[-0.04em] text-ink sm:text-[26px]">
+          
+          <h2 className="text-[24px] leading-snug font-extrabold tracking-[-0.03em] text-ink sm:text-[30px]">
             Monte a escala que encaixa.
           </h2>
-          <p className="mt-0.5 text-[12px] font-semibold text-[#426b70] sm:text-[13px]">
+          <p className="mt-1 text-sm font-semibold text-[#3d6266] sm:text-base">
             Teste alternativas de 5×2 antes de comunicar a equipe.
           </p>
-          <div className="mt-3.5 flex flex-wrap items-end gap-2">
+          <div className="mt-5 flex flex-wrap items-end gap-2">
             <label className="grid gap-1">
-              <span className="text-[11px] font-bold text-ink">Cenário de escala</span>
+              <span className="text-xs font-bold text-ink">Cenário de escala</span>
               <span className="relative flex items-center">
                 <Icon
                   name="sliders"
@@ -174,7 +174,7 @@ export function Grade() {
                 <select
                   value={scenario}
                   onChange={(e) => setScenario(e.target.value as Scenario)}
-                  className="h-10 max-w-full appearance-none rounded-lg border border-[#a7d5cb] bg-white pr-8 pl-8 text-[12px] font-extrabold text-ink"
+                  className="h-11 max-w-full appearance-none rounded-xl border border-[#a7d5cb] bg-white pr-8 pl-8 text-sm font-extrabold text-ink"
                 >
                   {scenarios.map((s) => (
                     <option key={s} value={s}>
@@ -203,7 +203,7 @@ export function Grade() {
       </section>
       <section
         aria-label="Indicadores da semana"
-        className="mb-4 grid grid-cols-2 gap-2.5 xl:grid-cols-4 xl:gap-3"
+        className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4"
       >
         <Stat
           icon="pulse"
@@ -258,13 +258,13 @@ export function Grade() {
         (gap && need ? (
           <div
             role="status"
-            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#f2d995] bg-[#fff8e5] px-3.5 py-2.5 text-[#765008]"
+            className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fff4d4] px-5 py-3 text-ink"
           >
             <div className="flex items-center gap-2.5">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-[#ffedb5]">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#FFC93C]">
                 <Icon name="warning" size={16} />
               </span>
-              <p className="text-[12px]">
+              <p className="text-sm">
                 <strong className="font-extrabold">
                   Lacuna de cobertura {gap.day === 5 ? 'no sábado' : `· ${longDays[gap.day]}`}:
                 </strong>{' '}
@@ -274,7 +274,7 @@ export function Grade() {
             <button
               type="button"
               onClick={() => coverageDialog(gap.day, gap.start < '18:00' ? 0 : 1)}
-              className="flex items-center gap-1 rounded px-1 py-1 text-[12px] font-extrabold hover:underline"
+              className="flex min-h-11 items-center gap-1 rounded-xl px-3 text-sm font-extrabold hover:bg-[#ffe9a8]"
             >
               Ver lacuna <Icon name="arrow" size={14} />
             </button>
@@ -282,13 +282,13 @@ export function Grade() {
         ) : (
           <div
             role="status"
-            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#b6dfd1] bg-[#e9f8f1] px-3.5 py-2.5 text-[#226955]"
+            className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#e9f8f1] px-5 py-3 text-[#1d5e4c]"
           >
             <div className="flex items-center gap-2.5">
               <span className="flex size-7 items-center justify-center rounded-md bg-[#d2f0e2]">
                 <Icon name="check" size={16} />
               </span>
-              <p className="text-[12px] font-bold">
+              <p className="text-sm font-bold">
                 Mínimo operacional coberto.{' '}
                 {calc.target > 0
                   ? `Faltam ${hours(calc.target)}-pessoa para a meta.`

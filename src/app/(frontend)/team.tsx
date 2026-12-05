@@ -72,22 +72,22 @@ export function Team() {
           <Icon name="plus" size={17} /> Adicionar funcionário
         </button>
       </Title>
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className={`${panel} p-4`}>
+      <div className="mb-6 grid gap-4 sm:grid-cols-3 [&_h2]:text-[32px] [&_h2]:leading-none [&_p]:mt-2">
+        <div className={`${panel} p-6`}>
           <SectionTitle
             icon="users"
             title={String(people.length).padStart(2, '0')}
             subtitle="Profissionais ativos"
           />
         </div>
-        <div className={`${panel} p-4`}>
+        <div className={`${panel} p-6`}>
           <SectionTitle
             icon="clock"
             title={`${people.reduce((n, p) => n + p.hours, 0)}h`}
             subtitle="Jornada contratual semanal"
           />
         </div>
-        <div className={`${panel} p-4`}>
+        <div className={`${panel} p-6`}>
           <SectionTitle
             icon="wallet"
             title={state ? teamCost : '—'}
