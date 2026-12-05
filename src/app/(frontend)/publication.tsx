@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRef, useState } from 'react'
+import { sendPublishedWhatsAppDemo } from './actions'
 import {
   changesBetween,
   latest,
@@ -56,7 +57,7 @@ export const reviewStatus = (r: Review) =>
         ? 'Em análise'
         : 'Respondido'
 
-export function Publication() {
+export function Publication({ whatsappDemoEnabled }: { whatsappDemoEnabled: boolean }) {
   const {
     state,
     week,
@@ -79,6 +80,7 @@ export function Publication() {
   const [phoneTouched, setPhoneTouched] = useState(false)
   const phoneInput = useRef<HTMLInputElement>(null)
   const [copy, setCopy] = useState('')
+  const [sendingDemo, setSendingDemo] = useState(false)
   const calc = state ? metrics(state, week, mode) : null
   const pub = state ? latest(state, week) : undefined
   const compare = pub?.rows ?? []
@@ -116,6 +118,20 @@ export function Publication() {
     setPhoneTouched(true)
     phoneInput.current?.focus()
   }
+
+  async function sendDemo() {
+    if (!done || !pub || !selected || sendingDemo) return
+
+    setSendingDemo(true)
+    try {
+      const result = await sendPublishedWhatsAppDemo(week, pub.version, selected.key)
+      notify(result.ok ? 'A API do WhatsApp aceitou o aviso de teste.' : result.error)
+    } catch {
+      notify('Não foi possível confirmar o envio. Confira o WhatsApp antes de tentar de novo.')
+    } finally {
+      setSendingDemo(false)
+    }
+  }
   const upcoming = (pub?.version ?? 0) + 1
   return (
     <>
@@ -152,13 +168,26 @@ export function Publication() {
             </p>
             <h2 className="mt-1 text-xl leading-tight font-extrabold">{encaixaSlogan}</h2>
             <p className="mt-1 text-xs text-muted">
-              A grade já está em Minha Jornada. O envio do aviso é confirmado no WhatsApp.
+              A grade já está em Minha Jornada.{' '}
+              {whatsappDemoEnabled
+                ? 'O envio de teste usa o celular cadastrado na Meta.'
+                : 'O envio do aviso é confirmado no WhatsApp.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/minha-jornada" className={secondary}>
               Ver Minha Jornada <Icon name="arrow" size={16} />
             </Link>
+            {whatsappDemoEnabled && (
+              <button
+                type="button"
+                className={primary}
+                disabled={!message || sendingDemo}
+                onClick={sendDemo}
+              >
+                <Icon name="whatsapp" size={18} /> {sendingDemo ? 'Enviando…' : 'Enviar aviso de teste'}
+              </button>
+            )}
             {link ? (
               <a
                 className={primary}

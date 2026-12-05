@@ -29,6 +29,20 @@ visitantes são associados ao navegador da demonstração.
 
 ## Hospedagem
 
+Para demonstrar o envio sem abrir o WhatsApp, use o número de teste da
+[WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview).
+No painel da Meta, autorize o celular que vai receber o aviso. Preencha as
+variáveis `WHATSAPP_DEMO_*` no ambiente do servidor com o token, o ID do número
+de teste, o celular autorizado em formato internacional (só dígitos) e a versão
+que aparece na URL de exemplo da Meta (formato `vNN.0`). Reinicie o servidor.
+
+Antes do teste, envie uma mensagem do celular autorizado para o número de
+teste da Meta para abrir a janela de atendimento que permite texto livre.
+Publique uma escala, selecione a pessoa em **Quem será avisado** e clique em
+**Enviar aviso de teste**. O texto vem da escala publicada e é enviado ao único
+celular configurado no servidor. O aceite da API aparece no Encaixa. A entrega
+é verificada no celular. A opção **Abrir WhatsApp** fica disponível para envio manual.
+
 Configure as mesmas variáveis no ambiente do processo e defina
 `NEXT_PUBLIC_SITE_URL` como o endereço público. Use um volume persistente e
 gravável para `ENCAIXA_MEDIA_DIR`. Aplique as migrações com `pnpm db:migrate`

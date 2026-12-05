@@ -3,7 +3,10 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { getPayloadClient } from '@/lib/payload'
+import { workerNotice } from '@/lib/whatsapp'
+import { getWhatsAppDemoConfig, sendWhatsAppDemoMessage } from '@/lib/whatsapp-cloud'
 import {
+  changesBetween,
   demoScope,
   latest,
   longDays,
@@ -94,6 +97,27 @@ export async function getWorkspace(): Promise<Result> {
     return { ok: true, state, revision }
   } catch (e) {
     return failure(e)
+  }
+}
+
+export async function sendPublishedWhatsAppDemo(week: string, version: number, personKey: string) {
+  const config = getWhatsAppDemoConfig()
+  if (!config) return { ok: false, error: 'O envio de teste ainda não foi configurado.' } as const
+
+  try {
+    check(validWeek(week) && Number.isSafeInteger(version) && version > 0, 'Escolha uma escala publicada.')
+    check(typeof personKey === 'string' && personKey.length <= 80, 'Selecione uma pessoa para avisar.')
+    const { own, state } = await read()
+    const publication = own ? latest(state, week) : undefined
+    check(publication?.version === version, 'Abra a versão vigente da escala antes de enviar.')
+
+    const person = changesBetween(publication.rows, publication.previous).find((row) => row.key === personKey)
+    check(person, 'Essa pessoa não tem turnos novos ou alterados nesta versão.')
+
+    return await sendWhatsAppDemoMessage(config, workerNotice(person, week, state.name))
+  } catch (e) {
+    if (e instanceof InputError) return { ok: false, error: e.message } as const
+    return { ok: false, error: 'Não foi possível consultar a versão publicada para enviar o aviso.' } as const
   }
 }
 
